@@ -101,7 +101,15 @@ Open the private `local-evidence/m0-1/review.html` on this machine. It identifie
 
 Values printed as 0.00% are rounded. The D05 defect is visible in a small area of a mostly white page. For D02–D07 the eight before/after native artboard renders had identical dimensions and identical decoded RGBA pixels. The source PDF is an independent view of the saved print appearance. It cannot certify editability, correct hidden content, or the intended cut line.
 
-The owner should identify the intended manufactured pieces and holes in D07, confirm D05 page 2 against the approved design, supply D01’s linked raster, and decide whether D06 is acceptable as print-reference-only artwork. A press or vendor proof is needed for colour, white ink, overprint and actual cut registration. Live-type and linked-symbol jobs need representative source files before either can be approved.
+#### Owner decisions from the private artwork review
+
+| Artwork | Confirmed production intent |
+| --- | --- |
+| D05, page 2 | Retain the black pattern on the left arm of the upper fork-shaped panel. The original print view shows the intended artwork. The default export fails this requirement. |
+| D07, page 1 | Use this page as the assembly reference. Exclude it from cutter output. |
+| D07, page 2 | Use this page as the cut sheet. Keep the oval slots open to the outer edge. Treat each occurrence of “17” and “51” as a separate decal. |
+
+D01 still needs its linked raster, and the owner’s decision on using D06 as print-reference-only artwork remains open. A press or vendor proof is needed for colour, white ink, overprint and actual cut registration. Live-type and linked-symbol jobs need representative source files before either can be approved.
 
 ## Production architecture findings
 
@@ -175,7 +183,7 @@ None of the 23 M0 assertions directly demonstrated failed curve geometry, clippi
 | --- | --- |
 | Editable master fidelity | Restore D01’s actual linked asset and round-trip the intact document within authorized roots. Distinguish D06-style PDF-only opens in user and agent results, and verify retention of authored history-independent structures on better-supplied examples. Add real live-text and linked-symbol cases. |
 | Production appearance | Detect and resolve or explicitly refuse D05’s localized loss on the default route. Offer the verified print-view derivative as a separately identified proof when the owner accepts its reduced editability. The owner should approve the artboard and named-plate proofs at the required manufacturing scale. |
-| Panel identification and bleed | Have the owner confirm panel-to-contour associations. Preserve source identity through duplication, deletion, undo and save. Exercise holes, narrow features, nested clips and coverage all around each edge. |
+| Panel identification and bleed | Verify D07 cutter output against the confirmed page roles, open slots and separate number decals. Confirm any remaining ambiguous contours with the owner. Preserve source identity through duplication, deletion, undo and save. Exercise holes, narrow features, nested clips and coverage all around each edge. |
 | Desktop and agent safety | Bound the shared PDF traversal, demonstrate a recoverable failure that preserves existing files, and qualify the A-class macOS file and agent approval cases before exposing those workflows. |
 
-Defer optional script, tracing, help and shortcut-list cleanup to upstream maintenance. Keep the 10 inherited Clippy findings and the original failed tests visible. The architecture is suitable for further scoped work once the operator reviews these conditions. This investigation grants no approval to begin M1.
+Defer optional script, tracing, help and shortcut-list cleanup to upstream maintenance. Keep the 10 inherited Clippy findings and the original failed tests visible. The foundation recommendation remains **CONDITIONAL GO**. **M1 is on hold** pending explicit operator approval.
