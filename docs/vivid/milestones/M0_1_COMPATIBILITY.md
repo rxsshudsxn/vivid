@@ -106,10 +106,11 @@ Values printed as 0.00% are rounded. The D05 defect is visible in a small area o
 | Artwork | Confirmed production intent |
 | --- | --- |
 | D05, page 2 | Retain the black pattern on the left arm of the upper fork-shaped panel. The original print view shows the intended artwork. The default export fails this requirement. |
+| D06 | Accepted as **print-reference-only artwork** after review of the PDF fallback. Use the original Illustrator master for revisions that require its editing structure. |
 | D07, page 1 | Use this page as the assembly reference. Exclude it from cutter output. |
 | D07, page 2 | Use this page as the cut sheet. Keep the oval slots open to the outer edge. Treat each occurrence of “17” and “51” as a separate decal. |
 
-D01 still needs its linked raster, and the owner’s decision on using D06 as print-reference-only artwork remains open. A press or vendor proof is needed for colour, white ink, overprint and actual cut registration. Live-type and linked-symbol jobs need representative source files before either can be approved.
+D01 still needs its linked raster. A press or vendor proof is needed for colour, white ink, overprint and actual cut registration. Live-type and linked-symbol jobs need representative source files before either can be approved.
 
 ## Production architecture findings
 
