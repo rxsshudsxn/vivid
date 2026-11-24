@@ -5,6 +5,7 @@ Project initialisation establishes the specification, engineering rules and mile
 | Milestone | Smallest coherent outcome | Acceptance evidence |
 | --- | --- | --- |
 | M0 · Foundation | Establish the inherited macOS baseline and identify native production integration points. | See the [M0 assessment, verification results and reproduction instructions](milestones/M0_FOUNDATION.md). |
+| M0.1 · Compatibility investigation | Assess real Illustrator artwork and inherited production risks. | See the [compatibility evidence, conditional recommendation and owner review items](milestones/M0_1_COMPATIBILITY.md). |
 | M2 · Native document and links | Decide the file identity and migration policy, then save one source with multiple linked production instances. | Reopen a new document and legacy fixtures. Change the source, undo and recover. Verify instance identity, placement and retained artwork. Demonstrate safe handling of newer or unsupported data. |
 | M3 · Design and Output | Introduce the macOS canvas-first shell and workspace toggle over the same document. | Switch by mouse and keyboard. Check that source edits appear in Output and inherited editing tools remain reachable. Capture each workspace and its accessibility tree. |
 | M4 · Cut | Generate a linked cut contour for the first supported class of paths. | Verify physical dimensions, source updates and matching preview and export geometry. Exercise unsupported input, cancellation and undo. |
