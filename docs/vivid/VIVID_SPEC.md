@@ -1,0 +1,34 @@
+# Vivid product specification
+
+Vivid is a general-purpose vector design application for people who both draw artwork and prepare it for physical production. A designer should be able to edit a master illustration, lay out several copies on a sheet, revise the master and deliver the updated sheet from one document.
+
+| Identity | Direction |
+| --- | --- |
+| Application | Vivid |
+| Brand | vivid. |
+| Tagline | Anything but subtle. |
+| Initial platform | macOS |
+| Proposed native extension | `.vivid` |
+
+## The drawing and production workflow
+
+**Design** opens onto a light, canvas-first workspace. Paths, type, layers, artboards, appearances and the rest of VectorCraft’s professional editing tools stay accessible. Keep controls for the current task close to the canvas and let users reach less frequent commands through menus, search and keyboard navigation.
+
+**Output** is a workspace toggle in the same document. A user can place multiple instances of source artwork, give each its own placement and production settings, then return to editing the original. Source edits must reach the instances. Links and placements must survive save, reopen, undo, redo and recovery. An unresolved source must be identifiable before export.
+
+| Operation | Intended result | Observable acceptance example |
+| --- | --- | --- |
+| Cut | Derive editable production settings and a reproducible cut contour from eligible artwork. | Changing the source updates the contour. The original paths remain editable. An unsupported contour produces an actionable finding. |
+| Bleed | Extend printable coverage past the intended trim or cut boundary by a specified physical distance. | Preview and export agree on coverage. Where the art cannot supply the requested bleed, the user sees the affected instance and reason. |
+| Nest | Arrange linked instances on stock within specified margins, spacing and allowed rotations. | Running again with the same inputs gives the same placements. Placed pieces respect the constraints, and any unplaced quantity is reported. |
+| Print-ready export | Deliver output against an explicit print specification and report limits before delivery. | A representative exported file is independently checked for physical dimensions, trim and bleed boxes, inks, profiles and cut paths as applicable to that job. |
+
+## Agents and local operation
+
+An external agent must be able to discover commands over MCP, identify the active document, inspect artwork, request an edit and observe its result in the desktop app. The same operation through the UI, CLI or MCP must produce equivalent document state and diagnostics. Long-running work must allow cancellation while the canvas remains responsive. Core editing, production, save and export must work locally without a mandatory account or subscription.
+
+## Reference boundaries
+
+VectorCraft supplies the licensed implementation. Paper.design informs the intended simplicity of interaction and agent connection. Adobe Illustrator provides a reference for the breadth of professional editing. Subtle informs the agent-native desktop approach. OUTPUT supplies only the conceptual vocabulary of Cut, Bleed and Nest. Implement these features in Rust from Vivid’s requirements. Keep proprietary code, assets, wording and branding out of the product and follow the clean-room rules in [AGENTS.md](../../AGENTS.md).
+
+The [architecture](ARCHITECTURE.md) identifies integration points. The [roadmap](ROADMAP.md) proposes the order of work. The [decision log](DECISIONS.md) records choices and the [known issues](KNOWN_ISSUES.md) identify evidence still needed.

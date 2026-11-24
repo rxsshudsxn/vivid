@@ -1,0 +1,15 @@
+# Vivid decisions
+
+Initial direction recorded on 24 November 2026. Accepted entries express product and engineering constraints. Proposed entries require a decision when their milestone is scoped.
+
+| Status | Decision | Reason and consequence |
+| --- | --- | --- |
+| Accepted | Start the Vivid desktop product on macOS using the VectorCraft Rust workspace and egui. | The existing engine, renderer, geometry and commands preserve editing capabilities and supply a baseline for future upstream integrations. |
+| Accepted | Use a single native document for Design and Output, with persistent links from production instances to source art. | A source edit must propagate to placed copies, including after reopening a file. Production state participates in the same undo and recovery model. |
+| Accepted | Share document commands across UI, CLI and MCP. Run expensive work outside the UI thread. | Users and agents need equivalent results, visible failures and safe cancellation while editing continues. |
+| Accepted | Implement Cut, Bleed and Nest natively. Exclude the existing OUTPUT implementation from dependencies, code and runtime. | The fork owns its production behaviour and can test geometry against its own requirements. |
+| Accepted | Keep editing and production local-first, with no mandatory account or subscription. | A local file and an explicitly connected local agent are sufficient for the core workflow. |
+| Proposed | Use `.vivid` for new native documents. | M2 must settle the header, schema, migration and legacy-save behaviour before adopting the extension. |
+| Open | Choose physical tolerances, supported artwork classes, stock constraints and initial print delivery target. | Each production milestone must define measurable limits and fixtures before implementation. |
+
+When a decision changes, append its replacement with the date, rationale, affected milestones and any migration consequence. Keep the earlier entry traceable.

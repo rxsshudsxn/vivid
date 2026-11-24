@@ -1,0 +1,33 @@
+# Vivid architecture
+
+## Inspected VectorCraft foundation
+
+The fork began at `4fbca02f5b`. These are source-level observations at that revision. The native runtime baseline belongs to the first milestone.
+
+| Responsibility | Existing implementation | Vivid integration point |
+| --- | --- | --- |
+| Document and identity | [Document crate](../../crates/doc/src/lib.rs) and [document operations](../../crates/doc/src/document.rs) model artboards, layers, nodes, resources and document metadata. | Store production relationships with the artwork. Inspect node identity and duplication semantics before choosing a link representation. |
+| Geometry and display | [Geometry](../../crates/geom), [path operations](../../crates/pathops) and [renderer](../../crates/render) are separate crates. | Reuse native curves, offsets, transforms and rendering. Keep geometry independent of egui and use the same computed contours for preview and export. |
+| Editing | The [engine session](../../crates/engine/src/lib.rs) exposes `Session::execute`. The [command registry](../../crates/engine/src/cmd.rs), [history](../../crates/engine/src/history.rs) and [recovery commands](../../crates/engine/src/cmd/recovery.rs) provide existing edit boundaries. | Add production edits as registered commands with documented parameters, validation and undo semantics. |
+| Interfaces | [egui](../../crates/ui-egui), the [desktop host](../../apps/vectorcraft), the [CLI](../../apps/vectorcraft-cli) and the [MCP backends](../../crates/mcp/src/backend.rs) already exist. MCP can connect to the desktop or use a headless session. | Keep workspace chrome in egui. Surface the active connection and document so a user can distinguish a live edit from a headless one. Enforce explicit automation read and write roots. |
+| Native storage | The [format adapter](../../crates/format/src/lib.rs) distinguishes file-envelope and document versions, reads legacy DrawCraft files and exposes atomic file writes. | Specify both version policies before writing Vivid data. Exercise old inputs, unknown fields, unsupported versions and interrupted saves. |
+| Print | The [PDF crate](../../crates/pdf), [preflight command](../../crates/engine/src/cmd/preflight.rs) and [desktop print path](../../apps/vectorcraft/src/printing.rs) provide existing output machinery. | Extend export policy for the approved print target. Validate the exported artifact as well as the source document. |
+
+The workspace declares its Rust packages and shared dependencies in [Cargo.toml](../../Cargo.toml). Keep fork-specific types and policy close to their owning layer. Use the existing [layer check](../../xtask/src/layers.rs) when adding dependencies and retain the [upstream attribution](../../ATTRIBUTION.md), [asset register](../../ASSETS.md) and [notices](../../NOTICE).
+
+## Target document contract
+
+Design and Output read and edit the same `Document`. A production instance needs a persistent reference to its source, its placement and the parameters used to generate its output. A source rename or reorder must preserve that relationship. Duplication, deletion and undo need explicit link semantics. A preview cache may be discarded and rebuilt from the saved inputs. Switching workspaces must never bake a preview into the source artwork.
+
+The proposed `.vivid` envelope and migration mapping are open decisions. Preserve supported VectorCraft and DrawCraft input, including resources and retained foreign data. A migration must be version-specific and testable. If an edit or save cannot faithfully represent artwork, identify the affected content and keep the original recoverable.
+
+## Target command and job lifecycle
+
+For example, a Nest request from any interface should follow this path.
+
+1. The engine validates the source references, stock dimensions, units, permitted rotations and quantities.
+2. A cancellable worker computes placements from a snapshot. Explicit tolerances, stable input ordering and defined tie-breaks make repeat runs reproducible.
+3. Before applying the result, the engine checks that the target document and relevant inputs still match. A cancelled or stale job produces a visible result status and leaves no partial layout.
+4. The engine commits accepted placements as one undoable operation. The renderer and exporter consume the same document result. Recovery preserves committed links and settings.
+
+Inspect existing [cancellation](../../crates/doc/src/cancel.rs), session history and host worker paths before introducing new job machinery. Keep expensive agent commands, geometry, export and file work off the UI thread. The job API, schema fields and nesting algorithm remain design choices for their respective milestones.
