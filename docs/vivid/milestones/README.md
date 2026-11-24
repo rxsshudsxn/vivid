@@ -1,6 +1,6 @@
 # Working a Vivid milestone
 
-Documentation initialisation precedes M1. The first proposed implementation activity is the [macOS baseline](../ROADMAP.md). Each milestone requires explicit operator approval, a dedicated branch and its own dated Markdown record in this directory.
+Documentation initialisation precedes [M0 Foundation](M0_FOUNDATION.md), the approved macOS baseline. Each milestone requires explicit operator approval, a dedicated branch and its own dated Markdown record in this directory.
 
 ## Before implementation
 

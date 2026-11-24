@@ -2,7 +2,7 @@
 
 ## Inspected VectorCraft foundation
 
-The fork began at `4fbca02f5b`. These are source-level observations at that revision. The native runtime baseline belongs to the first milestone.
+The fork began at `4fbca02f5b`. These are source-level observations at that revision. The [M0 Foundation report](milestones/M0_FOUNDATION.md) records the exact fork point, native runtime evidence, dependency and licensing assessment, and upstream integration procedure.
 
 | Responsibility | Existing implementation | Vivid integration point |
 | --- | --- | --- |

@@ -1,10 +1,12 @@
 # Vivid known issues and verification gaps
 
-The initial inspection used VectorCraft revision `4fbca02f5b`. This documentation pass did not run the application or its quality gates. Inherited runtime failures and new runtime failures are both unassessed.
+The initial inspection used VectorCraft revision `4fbca02f5b`. The [M0 foundation report](milestones/M0_FOUNDATION.md) records the subsequent runtime and quality-gate evidence against those same application sources.
 
-| Area | Evidence at initialisation | Resolution evidence |
+| Area | Evidence | Resolution evidence |
 | --- | --- | --- |
-| macOS baseline | Source inspection establishes the starting architecture. Build, launch, recovery and live MCP behaviour still require a run on macOS. | M1 records the environment, inputs, commands and observed outcomes. |
+| macOS baseline | See the M0 report for the environment, inputs, gate outcomes and remaining coverage. | Repeat the same workflows on candidate upstream revisions and record any differences. |
+| Upstream CI on Rust 1.95.0 | The fork-point workspace fails Clippy with ten unique diagnostics across colour, trace, path operations and the script engine. | Compare each diagnostic against the next approved upstream update. The M0 report gives the command and all affected locations. |
+| Native tests on the fork-point sources | The [M0 test inventory](milestones/M0_TEST_RESULTS.md) records failing test identifiers and reruns affected by storage pressure. | Repeat with the recorded inputs and toolchain when assessing an upstream update. |
 | Native identity | The [native extension check](../../crates/format/src/lib.rs) recognises the upstream and legacy extensions. The same module describes distinct envelope and inner document versions. | M2 documents version handling and demonstrates migration, preservation of retained fields and safe refusal of unsupported saves. |
 | Print validation coverage | Upstream preflight inspects matters such as fonts, missing links and image resolution. Its documented coverage excludes bleed adequacy and validation of the exported PDF. [Upstream coverage limits](../production-preflight.md#coverage-limits) | M7 demonstrates the agreed delivery target with independent checks on the actual export. |
 
