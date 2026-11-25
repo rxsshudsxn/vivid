@@ -453,3 +453,7 @@ The shared PDF backend keeps the existing standard-font and CMap features. These
 | `assets/vivid/wordmark-dark.svg` | Vivid contributors | Original M1 identity artwork and palette | MIT OR Apache-2.0 | See the [brand record](docs/vivid/BRAND.md). |
 | `assets/vivid/wordmark.svg` | Vivid contributors | Original M1 identity artwork and palette | MIT OR Apache-2.0 | See the [brand record](docs/vivid/BRAND.md). |
 | `docs/vivid/media/icon-concepts.png` | Vivid contributors | Dock-size renderings of the three original Vivid masters | MIT OR Apache-2.0 | Design review sheet. |
+| `docs/vivid/media/studio-proof.svg` | Vivid contributors | Original geometric test artwork for M1 window verification | MIT OR Apache-2.0 | Public synthetic artwork with no private fixture content. |
+| `docs/vivid/media/m1-light.png` | Vivid contributors | macOS window capture of Vivid in the default light appearance | MIT OR Apache-2.0 | Displays the synthetic Studio proof. |
+| `docs/vivid/media/m1-dark.png` | Vivid contributors | macOS window capture of Vivid in dark appearance | MIT OR Apache-2.0 | Displays the same proof. |
+| `docs/vivid/media/m1-about.png` | Vivid contributors | Native Vivid window showing About and upstream attribution | MIT OR Apache-2.0 | Uses the synthetic proof. |

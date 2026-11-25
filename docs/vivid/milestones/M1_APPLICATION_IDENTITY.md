@@ -64,7 +64,7 @@ The [design system](../DESIGN_SYSTEM.md) and [brand sheet](../BRAND.md) document
 
 | Check | Observed result |
 | --- | --- |
-| macOS registration | Launch Services selected Vivid.app for the synthetic `Studio.vivid` document. Vivid and the M0 VectorCraft bundle ran concurrently as regular Dock applications under `app.vivid.desktop` and `ai.storyteller.vectorcraft`. Subtle was independently registered under `app.subtle.desktop`. Its runtime coexistence was not exercised. |
+| macOS registration | Launch Services selected Vivid.app for the synthetic `Studio.vivid` document. Vivid and the M0 VectorCraft bundle ran concurrently as regular Dock applications under `app.vivid.desktop` and `ai.storyteller.vectorcraft`. Subtle was independently registered under `app.subtle.desktop`. Automatic approval review declined launching Subtle under the repository’s clean-room rule. Its Launch Services registration was verified without operating it. |
 | Desktop identity | The accessibility tree named the application Vivid, its window “Studio.vivid — Vivid”, and its menu items About Vivid, Hide Vivid and Quit Vivid. An isolated profile wrote its own configuration and logs. An initial launch exposed a Medium Dark fallback in UI preference restoration. The UI default now uses the same Light setting as the engine. |
 | Headless interoperability | MCP initialized as `vivid-mcp` with protocol 2025-06-18 and 33 tools. Shape and anchor edits, undo and redo, clipping, two artboards, and a native save/reopen passed. The native test file was 30,741 bytes. SVG, PDF and AI samples reopened. A four-artboard VectorCraft file kept its original hash after Save As. One private AI fixture opened with 1,233 objects. The M0.1 fidelity qualifications still apply. |
 | Codex | A temporary Codex app-server configuration called `doc_inspect` through headless Vivid and returned a document UID and one artboard. The check used no model turn and made no persistent configuration changes. |
@@ -72,3 +72,19 @@ The [design system](../DESIGN_SYSTEM.md) and [brand sheet](../BRAND.md) document
 | Palette | The shared Craft theme parser resolved the checked-in definition as “Vivid Studio”. |
 
 The three icon masters are ready for visual review. Concept C is used in the review build as a provisional Dock icon. Final icon selection is reserved for the operator.
+
+The M1 screenshots use an [original synthetic test drawing](../media/studio-proof.svg). To recreate the document from the repository root:
+
+```sh
+mkdir -p target/m1-proof
+dist/Vivid.app/Contents/MacOS/vivid-cli convert docs/vivid/media/studio-proof.svg target/m1-proof/Studio.vivid
+open -a "$PWD/dist/Vivid.app" "$PWD/target/m1-proof/Studio.vivid"
+```
+
+The icon regeneration script produced byte-identical 128 and 512 pixel PNGs and ICNS for the provisional concept. The asset, brand and crate-layer gates passed, as did all 84 xtask tests and the macOS property-list syntax check.
+
+### Actual macOS windows
+
+A new profile started in Light and saved that preference. A separate Dark profile used neutral charcoal surfaces. macOS captured the 2880 × 1800 Vivid window in each appearance. The About menu opened the branded dialog with the descriptor, version 0.24.1 and upstream attribution. Accessibility inspection identified the document window and the About dialog. Both appearances use the same document.
+
+[Light window](../media/m1-light.png) · [Dark window](../media/m1-dark.png) · [About dialog](../media/m1-about.png)
