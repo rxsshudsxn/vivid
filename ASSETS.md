@@ -460,7 +460,9 @@ The shared PDF backend keeps the existing standard-font and CMap features. These
 | `assets/vivid/ribbon-paper.svg` | Vivid contributors | Original folded-ribbon V monogram in Paper and Stone | MIT OR Apache-2.0 | Drawn for the operator’s M1 revision. |
 | `assets/vivid/ribbon-signal.svg` | Vivid contributors | Original folded-ribbon V monogram in Paper and Signal Pink | MIT OR Apache-2.0 | Second finish of the same paths. |
 | `docs/vivid/media/ribbon-review.png` | Vivid contributors | Native-rendered previews of the two ribbon masters | MIT OR Apache-2.0 | Original Vivid artwork at Dock sizes. |
-| `assets/vivid/ribbon-v.svg` | Vivid contributors | Original Vivid ribbon V with two paper faces and a pink reverse | MIT OR Apache-2.0 | Master for the shipping icon. |
-| `docs/vivid/media/ribbon-v.png` | Vivid contributors | Native-rendered preview of the shipping Vivid ribbon V | MIT OR Apache-2.0 | Includes 64, 32 and 16 px samples. |
+| `assets/vivid/ribbon-v.svg` | Vivid contributors | Original Vivid ribbon V with two paper faces and a pink reverse | MIT OR Apache-2.0 | Flat prototype preceding material approval. |
+| `docs/vivid/media/ribbon-v.png` | Vivid contributors | Native-rendered preview of the flat ribbon prototype | MIT OR Apache-2.0 | Includes 64, 32 and 16 px samples. |
 | `docs/vivid/media/m1-finder-icon.png` | Vivid contributors | macOS workspace representation of Vivid.app’s original ribbon icon | MIT OR Apache-2.0 | Captured from the local bundle registration at 128 px. |
 | `docs/vivid/media/ribbon-material-study.png` | Vivid project, generated design study | Generated for Vivid from the operator-supplied Subtle material reference | Project-generated review artwork | The study uses a new V silhouette. The Subtle source file stays in its own repository. |
+| `assets/vivid/ribbon-dimensional.svg` | Vivid contributors | Editable Bézier and surface-lighting construction for the dimensional V study | MIT OR Apache-2.0 | Hand-authored vector interpretation of Vivid’s generated study. |
+| `assets/vivid/app-icon.png` | Vivid project, generated artwork | Exact dimensional V selected by the operator | Project-generated brand artwork | Authoritative raster for the macOS bundle and egui icons. |

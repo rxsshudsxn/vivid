@@ -24,7 +24,7 @@ Paper’s published editor and connection documentation informed the canvas-firs
 
 The local Output folders inspected contained production job files. A standalone OUTPUT brand kit, interface preview or installed application was unavailable there. The project adds no dependency on either reference application.
 
-To reproduce a review bundle’s icon sizes on macOS, build the CLI and run `python3 packaging/macos/vivid-icon.py ribbon-v --out target/icon-review` with Pillow available. Substitute `b` or `c` for the other masters. The installer and egui use derivatives from the same master.
+To reproduce a review bundle’s icon sizes on macOS, build the CLI and run `python3 packaging/macos/vivid-icon.py app-icon --out target/icon-review` with Pillow available. Substitute `b` or `c` for the other masters. The installer and egui use derivatives from the same master.
 
 
 ### Ribbon refinement
@@ -34,12 +34,14 @@ To reproduce a review bundle’s icon sizes on macOS, build the CLI and run `pyt
 [Paper / Stone master](../../assets/vivid/ribbon-paper.svg) · [Paper / Signal Pink master](../../assets/vivid/ribbon-signal.svg). Both use the same original construction and flat fills.
 
 
-### Application icon
+### Flat ribbon prototype
 
 ![Vivid ribbon V with a pink reverse at the fold](media/ribbon-v.png)
 
-The [shipping master](../../assets/vivid/ribbon-v.svg) uses warm paper on both arms and a Signal Pink reverse visible inside the fold. A narrow darker pink edge describes the turn. The charcoal tile, rounded band ends and open V counter distinguish the mark at Dock sizes.
+The [flat prototype](../../assets/vivid/ribbon-v.svg) uses warm paper on both arms and a Signal Pink reverse visible inside the fold. A narrow darker pink edge describes the turn. The charcoal tile, rounded band ends and open V counter distinguish the mark at Dock sizes.
 
-### Dimensional material study
+### Approved application icon
 
-The operator supplied the full-size Subtle icon to guide the surface finish. The [dimensional V study](media/ribbon-material-study.png) gives the paper faces a broad radius, with edge highlights and reflected pink at the inner bend. Review this material treatment separately from the flat ribbon used in the first packaged preview.
+The operator supplied the full-size Subtle icon to guide the surface finish. The [dimensional V study](media/ribbon-material-study.png) gives the paper faces a broad radius, with edge highlights and reflected pink at the inner bend. The operator approved this exact image for Vivid.app. The [application master](../../assets/vivid/app-icon.png) supplies the pixels in the ICNS and both egui icon sizes.
+
+The [editable dimensional master](../../assets/vivid/ribbon-dimensional.svg) reconstructs the silhouette with Bézier paths and separate lighting fills for the two ribbon faces. The raster study preserves the generated surface finish for comparison.

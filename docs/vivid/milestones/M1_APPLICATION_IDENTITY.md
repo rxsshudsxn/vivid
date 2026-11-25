@@ -71,7 +71,7 @@ The [design system](../DESIGN_SYSTEM.md) and [brand sheet](../BRAND.md) document
 | Format | All 43 native-format library tests passed, including rejection of an unsupported future document schema. |
 | Palette | The shared Craft theme parser resolved the checked-in definition as “Vivid Studio”. |
 
-The operator selected **A · Monogram** and then requested the folded-ribbon language of Subtle. After the [two-finish review](../media/ribbon-review.png), the operator specified Subtle’s ribbon treatment in a V shape. The [selected construction](../media/ribbon-v.png) gives both faces warm paper and exposes Signal Pink at the inner fold.
+The operator selected **A · Monogram** and then requested the folded-ribbon language of Subtle. After the [two-finish review](../media/ribbon-review.png), the operator specified Subtle’s ribbon treatment in a V shape. The [flat construction](../media/ribbon-v.png) established the fold. After supplying the full-size reference, the operator explicitly approved the [dimensional ribbon V](../../../assets/vivid/app-icon.png) for the application.
 
 The M1 screenshots use an [original synthetic test drawing](../media/studio-proof.svg). To recreate the document from the repository root:
 
@@ -97,10 +97,14 @@ Through live MCP, object edits, path edits, undo and redo, clipping, native save
 
 A separate headless launch refused missing roots and a scoped launch refused permission-granting plug-in flags. The Codex checks used a temporary registration.
 
-Launch Services registered the revised bundle. The [128 px Finder icon](../media/m1-finder-icon.png) is the image returned by macOS for the application, including the platform’s edge treatment. Its two paper faces and pink fold match the vector master.
+Launch Services registered the revised bundle. The [128 px Finder icon](../media/m1-finder-icon.png) is the image returned by macOS for the application, including the platform’s edge treatment. Its two pearl faces and softly lit pink turn match the approved image.
 
 ### Regression scope
 
-The M0 reference remains 24,336 passed, 23 failed and 55 ignored, with 10 inherited Clippy diagnostics. M1’s native-format library and packaging suites passed (43 and 84 tests), as did all nine macOS desktop entry-point integration tests. The first CLI suite run passed 38 of 40 tests. It exposed a missing scope summary on stderr and a help assertion that still expected the previous default extension. The CLI reports its configured roots again and the test checks both native extensions.
+The M0 reference remains 24,336 passed, 23 failed and 55 ignored, with 10 inherited Clippy diagnostics. M1’s native-format library and packaging suites passed (43 and 84 tests), as did all nine macOS desktop entry-point integration tests. The first CLI suite run passed 38 of 40 tests. It exposed a missing scope summary on stderr and a help assertion that still expected the previous default extension. The CLI reports its configured roots again and the test checks both native extensions. Rerunning the 40 integration cases against the final release CLI passed all 40. The rebuilt CLI also repeated the full headless editing and file-exchange check.
 
 The expanded egui, engine, MCP and changed-package Clippy runs did not complete. The shared volume fell below 1 GiB during verification. The builds were stopped and only M1-created compiler caches were reclaimed. Their missing results do not establish workspace-wide regression parity. Runtime checks additionally confirmed that ordinary Save on copies of SVG, PDF and VectorCraft files returned native data while the source bytes stayed identical.
+
+The approved icon uses the exact raster the operator reviewed. Its [editable vector construction](../../../assets/vivid/ribbon-dimensional.svg) is a separate, resolution-independent interpretation of the silhouette and lighting.
+
+The approved raster SHA-256 is `a23f8c383ccc205e4608dea101ed090b5ba60f53552137ee46bf1e587446bf6f`. Packaging scales that image and normalizes the near-opaque tile interior for macOS. Both embedded PNG sizes have transparent corners and an opaque centre.
