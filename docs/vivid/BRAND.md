@@ -39,3 +39,7 @@ To reproduce a review bundle’s icon sizes on macOS, build the CLI and run `pyt
 ![Vivid ribbon V with a pink reverse at the fold](media/ribbon-v.png)
 
 The [shipping master](../../assets/vivid/ribbon-v.svg) uses warm paper on both arms and a Signal Pink reverse visible inside the fold. A narrow darker pink edge describes the turn. The charcoal tile, rounded band ends and open V counter distinguish the mark at Dock sizes.
+
+### Dimensional material study
+
+The operator supplied the full-size Subtle icon to guide the surface finish. The [dimensional V study](media/ribbon-material-study.png) gives the paper faces a broad radius, with edge highlights and reflected pink at the inner bend. Review this material treatment separately from the flat ribbon used in the first packaged preview.

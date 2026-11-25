@@ -462,3 +462,5 @@ The shared PDF backend keeps the existing standard-font and CMap features. These
 | `docs/vivid/media/ribbon-review.png` | Vivid contributors | Native-rendered previews of the two ribbon masters | MIT OR Apache-2.0 | Original Vivid artwork at Dock sizes. |
 | `assets/vivid/ribbon-v.svg` | Vivid contributors | Original Vivid ribbon V with two paper faces and a pink reverse | MIT OR Apache-2.0 | Master for the shipping icon. |
 | `docs/vivid/media/ribbon-v.png` | Vivid contributors | Native-rendered preview of the shipping Vivid ribbon V | MIT OR Apache-2.0 | Includes 64, 32 and 16 px samples. |
+| `docs/vivid/media/m1-finder-icon.png` | Vivid contributors | macOS workspace representation of Vivid.app’s original ribbon icon | MIT OR Apache-2.0 | Captured from the local bundle registration at 128 px. |
+| `docs/vivid/media/ribbon-material-study.png` | Vivid project, generated design study | Generated for Vivid from the operator-supplied Subtle material reference | Project-generated review artwork | The study uses a new V silhouette. The Subtle source file stays in its own repository. |

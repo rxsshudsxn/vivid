@@ -85,7 +85,7 @@ The icon regeneration script produced byte-identical 128 and 512 pixel PNGs and 
 
 ### Actual macOS windows
 
-A new profile started in Light and saved that preference. A separate Dark profile used neutral charcoal surfaces. macOS captured the 2880 × 1800 Vivid window in each appearance. The About menu opened the branded dialog with the descriptor, version 0.24.1 and upstream attribution. Accessibility inspection identified the document window and the About dialog. Both appearances use the same document.
+A new profile started in Light and saved that preference. A separate Dark profile used neutral charcoal surfaces. On normal exit the isolated configurations persisted Light and Dark respectively. macOS captured the 2880 × 1800 Vivid window in each appearance. The About menu opened the branded dialog with the descriptor, version 0.24.1 and upstream attribution. Accessibility inspection identified the document window and the About dialog. Both appearances use the same document.
 
 [Light window](../media/m1-light.png) · [Dark window](../media/m1-dark.png) · [About dialog](../media/m1-about.png)
 
@@ -96,3 +96,11 @@ With the operator’s temporary M1 token, a real Codex app-server session connec
 Through live MCP, object edits, path edits, undo and redo, clipping, native save and reopen, legacy save-as without source changes, and SVG/PDF/AI exchange passed. The representative AI file again opened with 1,233 objects. Live screenshot and accessibility lookup passed with Vivid in the foreground. The first screenshot attempt with the window in the background timed out after eight seconds. Bringing the same app forward and repeating the workflow succeeded.
 
 A separate headless launch refused missing roots and a scoped launch refused permission-granting plug-in flags. The Codex checks used a temporary registration.
+
+Launch Services registered the revised bundle. The [128 px Finder icon](../media/m1-finder-icon.png) is the image returned by macOS for the application, including the platform’s edge treatment. Its two paper faces and pink fold match the vector master.
+
+### Regression scope
+
+The M0 reference remains 24,336 passed, 23 failed and 55 ignored, with 10 inherited Clippy diagnostics. M1’s native-format library and packaging suites passed (43 and 84 tests), as did all nine macOS desktop entry-point integration tests. The first CLI suite run passed 38 of 40 tests. It exposed a missing scope summary on stderr and a help assertion that still expected the previous default extension. The CLI reports its configured roots again and the test checks both native extensions.
+
+The expanded egui, engine, MCP and changed-package Clippy runs did not complete. The shared volume fell below 1 GiB during verification. The builds were stopped and only M1-created compiler caches were reclaimed. Their missing results do not establish workspace-wide regression parity. Runtime checks additionally confirmed that ordinary Save on copies of SVG, PDF and VectorCraft files returned native data while the source bytes stayed identical.
