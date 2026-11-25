@@ -62,6 +62,30 @@ fn a_hidden_path_shows_as_its_file_name_on_every_platform() {
 }
 
 #[test]
+fn saving_an_import_keeps_the_source_for_links_until_a_native_destination_is_chosen() {
+    let mut s = session(100.0, 100.0, 1);
+    let native = b64(&s.execute("document.serialize", &json!({})).unwrap());
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="4"/></svg>"#;
+    for (name, bytes) in [("panel.vectorcraft", native.as_slice()), ("panel.svg", svg.as_slice())] {
+        let source = format!("/art/{name}");
+        open_bytes(&mut s, name, bytes, Some(source.clone())).unwrap();
+        assert_eq!(s.doc().unwrap().path.as_deref(), Some(source.as_str()));
+        let suggested = save_plan(&s, SaveMode::Save, &json!({})).unwrap();
+        assert_eq!(suggested.name, "panel.vivid");
+        assert!(suggested.path.is_none());
+        let destination = "/art/working.vivid";
+        let confirmed = save_plan(&s, SaveMode::SaveAs, &json!({"path": destination})).unwrap();
+        save_with(&mut s, confirmed, |path, data| {
+            assert_eq!(path, destination);
+            assert!(vectorcraft_format::load_file(data).is_ok());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(save_plan(&s, SaveMode::Save, &json!({})).unwrap().path.as_deref(), Some(destination));
+    }
+}
+
+#[test]
 fn opens_every_readable_format() {
     let mut s = session(200.0, 100.0, 1);
     s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 50, "height": 40})).unwrap();
@@ -513,7 +537,7 @@ fn export_extensions_name_every_writable_format() {
     assert_eq!(
         exts,
         [
-            "vectorcraft",
+            "vivid",
             "svg",
             "svgz",
             "pdf",
@@ -721,7 +745,7 @@ fn export_for_screens_one_page_per_pdf_unique_names() {
     assert_eq!(image::load_from_memory(&b64(&r["files"][0])).unwrap().width(), 50);
     // A native row: each artboard as a document of its own to edit.
     let r = s.execute("document.exportForScreens", &json!({"range": "1", "formats": [{"format": "vectorcraft"}]})).unwrap();
-    assert!(r["files"][0]["name"].as_str().unwrap().ends_with(".vectorcraft"), "{r}");
+    assert!(r["files"][0]["name"].as_str().unwrap().ends_with(".vivid"), "{r}");
     let _ = std::fs::remove_dir_all(dir);
 }
 

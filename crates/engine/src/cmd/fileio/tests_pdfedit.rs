@@ -124,14 +124,18 @@ fn ai_files_are_pdfs_that_save_and_reopen_editable() {
     assert!(bytes.starts_with(b"%PDF"), ".ai is PDF-compatible");
     assert!(vectorcraft_pdf::editing(&bytes).is_some_and(|e| e.intact), "always carries the document");
     assert_eq!(s.doc().unwrap().path.as_deref(), Some(path.as_str()), "the document takes the path");
-    // Reopening restores it and keeps the path: Save writes .ai again.
+    // Reopening restores editable content and keeps its source location for links.
     let r = s.execute("document.open", &json!({"path": path})).unwrap();
     assert_eq!((&r["format"], &r["restored"]), (&json!("ai"), &json!(true)), "{r}");
     assert_eq!(comparable(&s.doc().unwrap().doc), before);
     assert_eq!(s.doc().unwrap().path.as_deref(), Some(path.as_str()));
     s.execute("shape.rectangle", &json!({"x": 1, "y": 1, "width": 5, "height": 5})).unwrap();
-    s.execute("document.save", &json!({})).unwrap();
-    let again = vectorcraft_pdf::editing(&std::fs::read(&path).unwrap()).unwrap();
+    let native = s.execute("document.save", &json!({})).unwrap();
+    assert_eq!(vectorcraft_format::load(&b64(&native)).unwrap().layers, s.doc().unwrap().doc.layers);
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    let copy = tmp(&scratch, "edited.ai");
+    s.execute("document.save", &json!({"path": copy})).unwrap();
+    let again = vectorcraft_pdf::editing(&std::fs::read(&copy).unwrap()).unwrap();
     assert_eq!(vectorcraft_format::load(&again.data).unwrap().layers, s.doc().unwrap().doc.layers);
     // Save As also writes a plain PDF (the document then saves back as PDF); PNG stays an export.
     assert_eq!(s.execute("document.save", &json!({"path": tmp(&scratch, "x.pdf")})).unwrap()["format"], "pdf");
