@@ -71,7 +71,7 @@ The [design system](../DESIGN_SYSTEM.md) and [brand sheet](../BRAND.md) document
 | Format | All 43 native-format library tests passed, including rejection of an unsupported future document schema. |
 | Palette | The shared Craft theme parser resolved the checked-in definition as “Vivid Studio”. |
 
-The three icon masters are ready for visual review. Concept C is used in the review build as a provisional Dock icon. Final icon selection is reserved for the operator.
+The operator selected **A · Monogram** and then requested the folded-ribbon language of Subtle. After the [two-finish review](../media/ribbon-review.png), the operator specified Subtle’s ribbon treatment in a V shape. The [selected construction](../media/ribbon-v.png) gives both faces warm paper and exposes Signal Pink at the inner fold.
 
 The M1 screenshots use an [original synthetic test drawing](../media/studio-proof.svg). To recreate the document from the repository root:
 
@@ -81,10 +81,18 @@ dist/Vivid.app/Contents/MacOS/vivid-cli convert docs/vivid/media/studio-proof.sv
 open -a "$PWD/dist/Vivid.app" "$PWD/target/m1-proof/Studio.vivid"
 ```
 
-The icon regeneration script produced byte-identical 128 and 512 pixel PNGs and ICNS for the provisional concept. The asset, brand and crate-layer gates passed, as did all 84 xtask tests and the macOS property-list syntax check.
+The icon regeneration script produced byte-identical 128 and 512 pixel PNGs and ICNS in the preliminary icon-generation check. The asset, brand and crate-layer gates passed, as did all 84 xtask tests and the macOS property-list syntax check.
 
 ### Actual macOS windows
 
 A new profile started in Light and saved that preference. A separate Dark profile used neutral charcoal surfaces. macOS captured the 2880 × 1800 Vivid window in each appearance. The About menu opened the branded dialog with the descriptor, version 0.24.1 and upstream attribution. Accessibility inspection identified the document window and the About dialog. Both appearances use the same document.
 
 [Light window](../media/m1-light.png) · [Dark window](../media/m1-dark.png) · [About dialog](../media/m1-about.png)
+
+### Live agent verification
+
+With the operator’s temporary M1 token, a real Codex app-server session connected to the running desktop over the loopback control channel. Its `doc_inspect` call returned UID 2 and two artboards. An independent control request and MCP inspection agreed on the active document’s UID and five objects. A client offering a different read root was refused before serving tools.
+
+Through live MCP, object edits, path edits, undo and redo, clipping, native save and reopen, legacy save-as without source changes, and SVG/PDF/AI exchange passed. The representative AI file again opened with 1,233 objects. Live screenshot and accessibility lookup passed with Vivid in the foreground. The first screenshot attempt with the window in the background timed out after eight seconds. Bringing the same app forward and repeating the workflow succeeded.
+
+A separate headless launch refused missing roots and a scoped launch refused permission-granting plug-in flags. The Codex checks used a temporary registration.

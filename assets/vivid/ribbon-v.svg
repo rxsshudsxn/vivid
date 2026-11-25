@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+  <title>Vivid folded ribbon V</title>
+  <rect x="14" y="14" width="228" height="228" rx="51" fill="#0F0F10"/>
+  <!-- Reverse of the band, exposed between the two ivory faces at the lower turn. -->
+  <path fill="#FF2D8A" d="M82 146C87 153 95 154 105 150L143 133C151 129 157 125 160 120L151 161C149 174 143 181 135 186L115 200C108 204 102 200 98 194Z"/>
+  <path fill="#D81C70" d="M89 161C88 156 94 153 103 149L144 131L143 135L108 151C97 156 94 162 94 174Z"/>
+  <path fill="#F7F6F3" d="M47 84C44 77 46 72 52 69L73 59C80 56 84 58 87 65L125 142L103 152C94 156 88 159 90 169Z"/>
+  <path fill="#E6E5E8" d="M90 169C87 162 90 155 98 151L124 139L125 142L102 153C95 156 90 161 90 169Z"/>
+  <path fill="#F4F1F2" d="M109 201C116 201 120 193 124 182L165 75C168 68 171 65 178 62L196 54C204 51 210 56 207 65L161 181C157 191 153 195 144 198L124 206C118 208 113 207 110 202Z"/>
+</svg>

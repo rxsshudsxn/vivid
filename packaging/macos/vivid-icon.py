@@ -12,11 +12,12 @@ from PIL import Image, ImageDraw
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("concept", choices=("a", "b", "c"))
+    parser.add_argument("concept", choices=("a", "b", "c", "ribbon-paper", "ribbon-signal", "ribbon-v"))
     parser.add_argument("--cli", type=Path, default=Path("target/release/vivid-cli"))
     parser.add_argument("--out", type=Path, required=True)
     options = parser.parse_args()
-    master = Path(__file__).resolve().parents[2] / "assets/vivid" / f"concept-{options.concept}.svg"
+    stem = options.concept if options.concept.startswith("ribbon-") else f"concept-{options.concept}"
+    master = Path(__file__).resolve().parents[2] / "assets/vivid" / f"{stem}.svg"
     options.out.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as work:
         rendered = Path(work) / "master.png"

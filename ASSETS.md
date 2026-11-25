@@ -457,3 +457,8 @@ The shared PDF backend keeps the existing standard-font and CMap features. These
 | `docs/vivid/media/m1-light.png` | Vivid contributors | macOS window capture of Vivid in the default light appearance | MIT OR Apache-2.0 | Displays the synthetic Studio proof. |
 | `docs/vivid/media/m1-dark.png` | Vivid contributors | macOS window capture of Vivid in dark appearance | MIT OR Apache-2.0 | Displays the same proof. |
 | `docs/vivid/media/m1-about.png` | Vivid contributors | Native Vivid window showing About and upstream attribution | MIT OR Apache-2.0 | Uses the synthetic proof. |
+| `assets/vivid/ribbon-paper.svg` | Vivid contributors | Original folded-ribbon V monogram in Paper and Stone | MIT OR Apache-2.0 | Drawn for the operator’s M1 revision. |
+| `assets/vivid/ribbon-signal.svg` | Vivid contributors | Original folded-ribbon V monogram in Paper and Signal Pink | MIT OR Apache-2.0 | Second finish of the same paths. |
+| `docs/vivid/media/ribbon-review.png` | Vivid contributors | Native-rendered previews of the two ribbon masters | MIT OR Apache-2.0 | Original Vivid artwork at Dock sizes. |
+| `assets/vivid/ribbon-v.svg` | Vivid contributors | Original Vivid ribbon V with two paper faces and a pink reverse | MIT OR Apache-2.0 | Master for the shipping icon. |
+| `docs/vivid/media/ribbon-v.png` | Vivid contributors | Native-rendered preview of the shipping Vivid ribbon V | MIT OR Apache-2.0 | Includes 64, 32 and 16 px samples. |

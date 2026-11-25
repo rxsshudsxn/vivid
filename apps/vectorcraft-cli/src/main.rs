@@ -300,6 +300,7 @@ fn mcp(args: &[String], safe_mode: bool) -> Result<(), String> {
         return Err("--allow-plugin-grants cannot be used with automation roots".into());
     }
     let roots = AutomationRoots::new(&read, &write)?.ok_or("missing automation roots")?;
+    eprintln!("vivid-cli: files confined: {}", roots.describe());
     let backend: Box<dyn Backend> = if let Some(addr) = connect {
         let token = vectorcraft_mcp::control_token()?;
         let remote = Remote::connect(&addr, &token).map_err(|e| format!("cannot connect to {addr}: {e}"))?;

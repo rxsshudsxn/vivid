@@ -298,8 +298,11 @@ pub fn save_plan(s: &Session, mode: SaveMode, p: &Value) -> Result<SavePlan> {
         }
     }
     // Save writes the document's own file; the other modes only where they are told to.
-    let path =
-        path.or_else(|| (mode == SaveMode::Save && !st.converted && !st.recovered && !st.needs_native_save_as && format.id == st.format).then(|| st.path.clone()).flatten());
+    let path = path.or_else(|| {
+        (mode == SaveMode::Save && !st.converted && !st.recovered && !st.needs_native_save_as && format.id == st.format)
+            .then(|| st.path.clone())
+            .flatten()
+    });
     let stem = file_stem(st.path.as_deref().unwrap_or(&st.doc.title));
     let ext = format.extensions[0];
     let name = match mode {

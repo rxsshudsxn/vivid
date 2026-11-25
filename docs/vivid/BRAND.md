@@ -14,7 +14,7 @@ The [light master](../../assets/vivid/wordmark.svg) and [dark master](../../asse
 | B · Counterform | A straight edge and two converging curves leave an open geometric counter. | [B](../../assets/vivid/concept-b.svg) |
 | C · Signal | A paper diagonal meets a rising pink stroke with a small break near its tip. | [C](../../assets/vivid/concept-c.svg) |
 
-All three share a rounded charcoal tile and clear inset. The sheet shows 64, 32 and 16 pixel raster previews. Approval of the final icon is recorded in the milestone.
+All three share a rounded charcoal tile and clear inset. The sheet shows 64, 32 and 16 pixel raster previews. The operator selected **A · Monogram** and directed that its finish match Subtle’s ribbon in a V shape. The revision keeps the V silhouette, gives the lower turn a broad radius and exposes the reverse of the band at the right terminal. The original three concepts remain available for comparison.
 
 ## Design references and provenance
 
@@ -24,4 +24,18 @@ Paper’s published editor and connection documentation informed the canvas-firs
 
 The local Output folders inspected contained production job files. A standalone OUTPUT brand kit, interface preview or installed application was unavailable there. The project adds no dependency on either reference application.
 
-To reproduce a review bundle’s icon sizes on macOS, build the CLI and run `python3 packaging/macos/vivid-icon.py c --out target/icon-review` with Pillow available. Substitute `a` or `b` for the other masters. The installer and egui use derivatives from the same master.
+To reproduce a review bundle’s icon sizes on macOS, build the CLI and run `python3 packaging/macos/vivid-icon.py ribbon-v --out target/icon-review` with Pillow available. Substitute `b` or `c` for the other masters. The installer and egui use derivatives from the same master.
+
+
+### Ribbon refinement
+
+![Two ribbon finishes at Dock sizes](media/ribbon-review.png)
+
+[Paper / Stone master](../../assets/vivid/ribbon-paper.svg) · [Paper / Signal Pink master](../../assets/vivid/ribbon-signal.svg). Both use the same original construction and flat fills.
+
+
+### Application icon
+
+![Vivid ribbon V with a pink reverse at the fold](media/ribbon-v.png)
+
+The [shipping master](../../assets/vivid/ribbon-v.svg) uses warm paper on both arms and a Signal Pink reverse visible inside the fold. A narrow darker pink edge describes the turn. The charcoal tile, rounded band ends and open V counter distinguish the mark at Dock sizes.
