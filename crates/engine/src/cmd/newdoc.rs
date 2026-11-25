@@ -1032,7 +1032,9 @@ fn edit_profile(s: &mut Session, p: &Value) -> Result<Value> {
             .and_then(|()| std::fs::write(&file, bytes))
             .map_err(|e| profile_error(format!("{path}: {e}"), &path))?;
     }
-    s.execute("document.open", &json!({ "path": path }))
+    let opened = s.execute("document.open", &json!({ "path": path }))?;
+    super::fileio::use_resource_destination(s, &path)?;
+    Ok(opened)
 }
 
 fn reset_profile(s: &mut Session, p: &Value) -> Result<Value> {
