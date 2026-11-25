@@ -69,6 +69,7 @@ The [design system](../DESIGN_SYSTEM.md) and [brand sheet](../BRAND.md) document
 | Headless interoperability | MCP initialized as `vivid-mcp` with protocol 2025-06-18 and 33 tools. Shape and anchor edits, undo and redo, clipping, two artboards, and a native save/reopen passed. The native test file was 30,741 bytes. SVG, PDF and AI samples reopened. A four-artboard VectorCraft file kept its original hash after Save As. One private AI fixture opened with 1,233 objects. The M0.1 fidelity qualifications still apply. |
 | Codex | A temporary Codex app-server configuration called `doc_inspect` through headless Vivid and returned a document UID and one artboard. The check used no model turn and made no persistent configuration changes. |
 | Format | All 43 native-format library tests passed, including rejection of an unsupported future document schema. |
+| MCP library | All 185 tests passed on macOS with loopback sockets available. |
 | Palette | The shared Craft theme parser resolved the checked-in definition as “Vivid Studio”. |
 
 The operator selected **A · Monogram** and then requested the folded-ribbon language of Subtle. After the [two-finish review](../media/ribbon-review.png), the operator specified Subtle’s ribbon treatment in a V shape. The [flat construction](../media/ribbon-v.png) established the fold. After supplying the full-size reference, the operator explicitly approved the [dimensional ribbon V](../../../assets/vivid/app-icon.png) for the application.
@@ -81,11 +82,11 @@ dist/Vivid.app/Contents/MacOS/vivid-cli convert docs/vivid/media/studio-proof.sv
 open -a "$PWD/dist/Vivid.app" "$PWD/target/m1-proof/Studio.vivid"
 ```
 
-The icon regeneration script produced byte-identical 128 and 512 pixel PNGs and ICNS in the preliminary icon-generation check. The asset, brand and crate-layer gates passed, as did all 84 xtask tests and the macOS property-list syntax check.
+Regenerating the approved icon produced byte-identical 128 and 512 pixel PNGs and ICNS. The asset, brand and crate-layer gates passed, as did all 84 xtask tests and the macOS property-list syntax check.
 
 ### Actual macOS windows
 
-A new profile started in Light and saved that preference. A separate Dark profile used neutral charcoal surfaces. On normal exit the isolated configurations persisted Light and Dark respectively. macOS captured the 2880 × 1800 Vivid window in each appearance. The About menu opened the branded dialog with the descriptor, version 0.24.1 and upstream attribution. Accessibility inspection identified the document window and the About dialog. Both appearances use the same document.
+A new profile started in Light and saved that preference. A separate Dark profile used neutral charcoal surfaces. On normal exit the isolated configurations persisted Light and Dark respectively. macOS captured the 2880 × 1800 Vivid window in each appearance. The About menu opened the branded dialog with the descriptor, version 0.24.1 and upstream attribution. Accessibility inspection identified the document window and the About dialog. Both appearances use the same document fitted to the window. On 26 November the release bundle with the approved ribbon was launched again for all three captures. The accessibility tree identified the About dialog, and byte inspection of the executable found both approved PNG sizes. Its resource ICNS matched the checked-in ICNS byte for byte.
 
 [Light window](../media/m1-light.png) · [Dark window](../media/m1-dark.png) · [About dialog](../media/m1-about.png)
 
@@ -103,7 +104,7 @@ Launch Services registered the revised bundle. The [128 px Finder icon](../media
 
 The M0 reference remains 24,336 passed, 23 failed and 55 ignored, with 10 inherited Clippy diagnostics. M1’s native-format library and packaging suites passed (43 and 84 tests), as did all nine macOS desktop entry-point integration tests. The first CLI suite run passed 38 of 40 tests. It exposed a missing scope summary on stderr and a help assertion that still expected the previous default extension. The CLI reports its configured roots again and the test checks both native extensions. Rerunning the 40 integration cases against the final release CLI passed all 40. The rebuilt CLI also repeated the full headless editing and file-exchange check.
 
-The expanded egui, engine, MCP and changed-package Clippy runs did not complete. The shared volume fell below 1 GiB during verification. The builds were stopped and only M1-created compiler caches were reclaimed. Their missing results do not establish workspace-wide regression parity. Runtime checks additionally confirmed that ordinary Save on copies of SVG, PDF and VectorCraft files returned native data while the source bytes stayed identical.
+Early expanded runs stopped when the shared volume fell below 1 GiB. Only M1-created compiler caches were reclaimed. With space restored, the MCP library passed all 185 cases and 33 focused UI save and recovery cases passed. Eleven engine cases passed on the rebuilt test executable, including preservation of source bytes and explicit export destinations. These focused results cover the M1 changes. Workspace-wide regression parity requires comparison against the full baseline. Runtime checks additionally confirmed that ordinary Save on copies of SVG, PDF and VectorCraft files returned native data while the source bytes stayed identical.
 
 The approved icon uses the exact raster the operator reviewed. Its [editable vector construction](../../../assets/vivid/ribbon-dimensional.svg) is a separate, resolution-independent interpretation of the silhouette and lighting.
 
