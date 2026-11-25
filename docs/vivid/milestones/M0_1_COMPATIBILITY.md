@@ -26,7 +26,7 @@ IDs follow the sorted input paths in the private manifest. Dimensions are page w
 | D06 | 405.7 × 752.6 | 685 / 1 | Passed for the imported subset | 1 page. The private editing stream exceeded the importer’s 512 MB decompression limit. Two warnings identify PDF fallback and lost off-artboard art. Paths and images remain editable, with no native groups or clipping groups. |
 | D07 | 3544.7 × 1684.1 · 1200.0 × 2566.3 | 19,967 / 2 | Passed | 2 pages. The named cut plate survives independent separation. The composite preserves the broad layout, with visible blue differences in the native view. No import warnings. |
 
-**D01 save boundary.** The missing linked image refers outside the granted artwork roots. The native saver refused to serialize that reference. The Links command reported the image still missing when asked to embed it. The original session could render and write a print PDF. For structural measurements only, a fresh session omitted the single missing image, saved an analysis copy and undid that edit. The restored inspected layer tree matched its pre-edit state. A faithful D01 native reopen remains unverified until the owner supplies and relinks the asset.
+**D01 save boundary.** The missing linked image refers outside the granted artwork roots. The native saver refused to serialize that reference. The Links command reported the image still missing when asked to embed it. The original session could render and write a print PDF. For structural measurements only, a fresh session omitted the single missing image, saved an analysis copy and undid that edit. The restored inspected layer tree matched its pre-edit state. The owner deferred follow-up on the missing raster. Native save and reopen of the intact D01 document remain unverified.
 
 **Save verification.** A fresh safe-mode headless session opened each original with read access to the supplied files and write access to its own output directory. For D02–D07, the sequence was native save, explicit close, reopen, inspect, second native save, and all-artboard PDF export with editing attachment disabled. The reopened session had a new document UID. The serialized layer tree, IDs, image resource map and native binary image payloads matched. Only the modified timestamps changed in D04 and D07. Every document field compared equal in the other four files. D02 was also visibly reopened in a separate VectorCraft macOS window. The private desktop capture shows the saved CMYK document.
 
@@ -110,7 +110,7 @@ Values printed as 0.00% are rounded. The D05 defect is visible in a small area o
 | D07, page 1 | Use this page as the assembly reference. Exclude it from cutter output. |
 | D07, page 2 | Use this page as the cut sheet. Keep the oval slots open to the outer edge. Treat each occurrence of “17” and “51” as a separate decal. |
 
-D01 still needs its linked raster. A press or vendor proof is needed for colour, white ink, overprint and actual cut registration. Live-type and linked-symbol jobs need representative source files before either can be approved.
+A press or vendor proof is needed for colour, white ink, overprint and actual cut registration. Live-type and linked-symbol jobs need representative source files before either can be approved.
 
 ## Production architecture findings
 
@@ -182,7 +182,7 @@ None of the 23 M0 assertions directly demonstrated failed curve geometry, clippi
 
 | Release gate | Evidence required to close it |
 | --- | --- |
-| Editable master fidelity | Restore D01’s actual linked asset and round-trip the intact document within authorized roots. Distinguish D06-style PDF-only opens in user and agent results, and verify retention of authored history-independent structures on better-supplied examples. Add real live-text and linked-symbol cases. |
+| Editable master fidelity | Distinguish D06-style PDF-only opens in user and agent results, and verify retention of authored history-independent structures on better-supplied examples. Add real live-text and linked-symbol cases. |
 | Production appearance | Detect and resolve or explicitly refuse D05’s localized loss on the default route. Offer the verified print-view derivative as a separately identified proof when the owner accepts its reduced editability. The owner should approve the artboard and named-plate proofs at the required manufacturing scale. |
 | Panel identification and bleed | Verify D07 cutter output against the confirmed page roles, open slots and separate number decals. Confirm any remaining ambiguous contours with the owner. Preserve source identity through duplication, deletion, undo and save. Exercise holes, narrow features, nested clips and coverage all around each edge. |
 | Desktop and agent safety | Bound the shared PDF traversal, demonstrate a recoverable failure that preserves existing files, and qualify the A-class macOS file and agent approval cases before exposing those workflows. |
