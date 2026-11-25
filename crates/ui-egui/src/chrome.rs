@@ -147,7 +147,7 @@ fn arrange_documents(app: &mut VectorcraftApp, ui: &mut Ui) {
 fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
     if !matches!(WindowHost::of(ui.ctx()).frame(), Frame::Native) {
         let image = || (*brand::image()).clone();
-        Picture::new(tl!("VectorCraft"), brand::BRAND_KEY, &image).show(ui);
+        Picture::new(tl!("Vivid"), brand::BRAND_KEY, &image).show(ui);
     }
     let mut home = menus::home_showing(app);
     let before = home;
@@ -188,7 +188,7 @@ pub fn app_bar(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut VectorcraftApp) {
     let start = |ui: &mut Ui, _: &mut BodyCx<'_>| leading(ui, &mut app.borrow_mut());
     let end = |ui: &mut Ui, _: &mut BodyCx<'_>| trailing(ui, &mut app.borrow_mut());
     let _ = if titled {
-        TitleBar::new().surface(SurfaceKind::Background).show_titled(ui, Title::new(tl!("VectorCraft")), start, end)
+        TitleBar::new().surface(SurfaceKind::Background).show_titled(ui, Title::new(tl!("Vivid")), start, end)
     } else {
         TitleBar::new().surface(SurfaceKind::Background).show_fitted(ui, start, end)
     };
@@ -201,8 +201,8 @@ pub fn window_title(app: &VectorcraftApp) -> String {
     let title = app
         .session
         .active()
-        .map(|d| format!("{}{} \u{2014} VectorCraft", if d.is_dirty() { "*" } else { "" }, d.title()))
-        .unwrap_or_else(|| "VectorCraft".into());
+        .map(|d| format!("{}{} \u{2014} Vivid", if d.is_dirty() { "*" } else { "" }, d.title()))
+        .unwrap_or_else(|| "Vivid".into());
     if vectorcraft_plugins::safe_mode::active() { format!("{title} ({})", tl!("Safe Mode")) } else { title }
 }
 

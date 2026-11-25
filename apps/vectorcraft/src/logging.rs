@@ -2,10 +2,10 @@
 //!
 //! Without a logger every `log::warn!`/`log::error!` in the workspace (the graphics adapter, a
 //! lost graphics device, a panic the engine's guard recovered from) vanished. A launch from a desktop menu
-//! has no terminal, so the file is what a bug report can attach: `<settings dir>/logs/vectorcraft.log`,
+//! has no terminal, so the file is what a bug report can attach: `<settings dir>/logs/vivid.log`,
 //! next to the preferences (`prefs_path` in `main.rs`). Each start moves the previous log to
 //! `vectorcraft.1.log` (and that one to `.2`), so the log of a run that crashed survives the next
-//! launch. Runs without preferences (`VECTORCRAFT_NO_PREFS`) log to standard error only.
+//! launch. Runs without preferences (`VIVID_NO_PREFS`) log to standard error only.
 //!
 //! Levels: `info` for VectorCraft's own crates, `warn` for everything else (wgpu and naga are
 //! chatty). `RUST_LOG` replaces that with env_logger-style directives: `debug`,
@@ -28,7 +28,7 @@ use std::time::SystemTime;
 use log::LevelFilter;
 
 /// The current log file's name inside the log directory.
-pub const LOG_FILE: &str = "vectorcraft.log";
+pub const LOG_FILE: &str = "vivid.log";
 /// How many previous logs are kept (`vectorcraft.1.log` … `vectorcraft.<KEEP>.log`).
 pub const KEEP: usize = 2;
 /// The log file stops growing past this size (a runaway warning can't fill the disk).
@@ -126,7 +126,7 @@ fn utc_parts(secs: i64, nanos: u32) -> (i64, chrono::NaiveDateTime) {
 }
 
 fn numbered(dir: &Path, n: usize) -> PathBuf {
-    if n == 0 { dir.join(LOG_FILE) } else { dir.join(format!("vectorcraft.{n}.log")) }
+    if n == 0 { dir.join(LOG_FILE) } else { dir.join(format!("vivid.{n}.log")) }
 }
 
 /// Shift the previous logs up one (`.log` → `.1.log` → … → `.<KEEP>.log`, the oldest dropped)

@@ -1,25 +1,25 @@
-//! VectorCraft desktop app.
+//! Vivid desktop app.
 //!
 //! Usage: `vectorcraft [--control <port> [--automation-read-root <dir>]... [--automation-write-root <dir>]...]
 //! [--in-window-menus] [--new-instance] [--safe-mode] [--present-mode <mode>] [--frame-latency <frames>] [--] [files…]`,
-//! `vectorcraft --version`, `vectorcraft --help` (or `-h`)
+//! `vivid --version`, `vivid --help` (or `-h`)
 //!
 //! Any other argument starting with '-' (not `-` alone) is an error; after `--`, every argument is
 //! a file.
 //!
-//! Files given while VectorCraft already runs open in that window, unless `--new-instance` is given
+//! Files given while Vivid already runs open in that window, unless `--new-instance` is given
 //! (Windows and Linux; `single_instance`).
 //!
 //! `--in-window-menus` (or `VECTORCRAFT_IN_WINDOW_MENUS=1`) keeps the menus inside the window on
 //! macOS instead of the macOS menu bar.
 //!
-//! `--control <port>` (or `VECTORCRAFT_CONTROL_PORT`; a port from 0 to 65535, 0 picking a free
+//! `--control <port>` (or `VIVID_CONTROL_PORT`; a port from 0 to 65535, 0 picking a free
 //! one, or the app doesn't start) starts a localhost JSON-lines control server:
 //! `{"id":1,"method":"ui.inspect","params":{}}` → `{"id":1,"ok":true,"result":…}`.
-//! `--control-token <token>` (or `VECTORCRAFT_CONTROL_TOKEN`) or `--control-token-file <file>`
-//! (or `VECTORCRAFT_CONTROL_TOKEN_FILE`) sets the token each connection sends first.
+//! `--control-token <token>` (or `VIVID_CONTROL_TOKEN`) or `--control-token-file <file>`
+//! (or `VIVID_CONTROL_TOKEN_FILE`) sets the token each connection sends first.
 //! See `vectorcraft_ui_egui::control` for the methods. `--automation-read-root` and
-//! `--automation-write-root` (or `VECTORCRAFT_AUTOMATION_READ_ROOT` / `_WRITE_ROOT`) confine the
+//! `--automation-write-root` (or `VIVID_AUTOMATION_READ_ROOT` / `_WRITE_ROOT`) confine the
 //! files its requests read and write (`vectorcraft_engine::file_access`); the person at the
 //! keyboard isn't confined.
 //!
@@ -102,16 +102,16 @@ const DEFAULT_SIZE: [f32; 2] = [1440.0, 900.0];
 const MIN_SIZE: [f32; 2] = [800.0, 500.0];
 
 /// The app id every OS window carries; it matches `packaging/linux/ai.storyteller.vectorcraft.desktop`.
-const WINDOW_APP_ID: &str = "ai.storyteller.vectorcraft";
+const WINDOW_APP_ID: &str = "app.vivid.desktop";
 
 /// The window, Dock, taskbar and app-switcher icon (`assets/app-icon/`, see its README). macOS gets
 /// the version with Apple's transparent margin; elsewhere the full-bleed tile. The app ID matches
 /// `packaging/linux/ai.storyteller.vectorcraft.desktop` so Wayland docks find the launcher icon.
 fn app_icon() -> egui::IconData {
     #[cfg(target_os = "macos")]
-    let png: &[u8] = include_bytes!("../../../assets/app-icon/vectorcraft-macos-512.png");
+    let png: &[u8] = include_bytes!("../../../assets/vivid/icon-512.png");
     #[cfg(not(target_os = "macos"))]
-    let png: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.vectorcraft.png");
+    let png: &[u8] = include_bytes!("../../../assets/vivid/icon-512.png");
     eframe::icon_data::from_png_bytes(png).unwrap_or_default()
 }
 
@@ -137,7 +137,7 @@ fn adapter_summary(info: &eframe::wgpu::AdapterInfo) -> String {
 fn native_options(custom_titlebar: bool) -> eframe::NativeOptions {
     eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("VectorCraft")
+            .with_title("Vivid")
             .with_inner_size(DEFAULT_SIZE)
             .with_min_inner_size(MIN_SIZE)
             .with_drag_and_drop(true)
@@ -187,29 +187,29 @@ struct App {
     last_frame_began: Option<std::time::Instant>,
 }
 
-/// `vectorcraft --help`. Headless work (convert, run, MCP) is `vectorcraft-cli`'s.
+/// `vivid --help`. Headless work (convert, run, MCP) is `vivid-cli`'s.
 const USAGE: &str = "\
-Usage: vectorcraft [options] [files…]
+Usage: vivid [options] [files…]
 
-Opens the VectorCraft desktop app with the given files.
+Opens the Vivid desktop app with the given files.
 
 Options:
   --control <port>               Start the localhost JSON-lines control server on <port>
-                                 (or VECTORCRAFT_CONTROL_PORT)
+                                 (or VIVID_CONTROL_PORT)
   --control-token <token>        The token control connections send first
-                                 (or VECTORCRAFT_CONTROL_TOKEN)
+                                 (or VIVID_CONTROL_TOKEN)
   --control-token-file <file>    Read that token from <file>
-                                 (or VECTORCRAFT_CONTROL_TOKEN_FILE)
+                                 (or VIVID_CONTROL_TOKEN_FILE)
   --automation-read-root <dir>   Confine the files control requests read to <dir>
                                  (may be given more than once)
   --automation-write-root <dir>  Confine the files control requests write to <dir>
                                  (may be given more than once)
   --in-window-menus              Keep the menus inside the window on macOS
                                  (or VECTORCRAFT_IN_WINDOW_MENUS=1)
-  --new-instance                 Open the files in a new window even when VectorCraft
+  --new-instance                 Open the files in a new window even when Vivid
                                  already runs (Windows and Linux)
   --safe-mode                    Start without plug-ins: none loads or runs until
-                                 VectorCraft starts normally (Help › Safe Mode); the
+                                 Vivid starts normally (Help › Safe Mode); the
                                  files open in a new window, as with --new-instance
   --present-mode <mode>          How frames reach the display: fifo (vsync),
                                  autovsync (the default; relaxed vsync where the
@@ -225,8 +225,8 @@ Options:
 
 Any other argument starting with '-' is an error.
 
-Without a window (converting, scripting, the MCP server), use vectorcraft-cli:
-  vectorcraft-cli --help
+Without a window (converting, scripting, the MCP server), use vivid-cli:
+  vivid-cli --help
 ";
 
 /// The command line's options other than the automation roots and the control port.
@@ -268,7 +268,7 @@ fn read_command_line(
             Ok(true) => continue,
             Ok(false) => {}
             Err(e) => {
-                eprintln!("vectorcraft: {e}");
+                eprintln!("vivid: {e}");
                 return Err(std::process::ExitCode::FAILURE);
             }
         }
@@ -277,7 +277,7 @@ fn read_command_line(
             "--new-instance" => new_instance = true,
             "--safe-mode" => safe_mode = true,
             "--version" => {
-                println!("vectorcraft {}", env!("CARGO_PKG_VERSION"));
+                println!("vivid {}", env!("CARGO_PKG_VERSION"));
                 return Err(std::process::ExitCode::SUCCESS);
             }
             // Before anything starts, like `--version`: from a terminal or an agent's shell the app
@@ -300,14 +300,14 @@ fn read_command_line(
         }
     }
     if let Some(a) = unknown {
-        eprintln!("vectorcraft: unknown option {a}; see vectorcraft --help, or put -- before a file whose name starts with '-'");
+        eprintln!("vivid: unknown option {a}; see vivid --help, or put -- before a file whose name starts with '-'");
         return Err(std::process::ExitCode::FAILURE);
     }
     // After the arguments: the flags, `--version` and `--help` win over a bad environment value.
     match presentation.with_env(std::env::var_os("VECTORCRAFT_PRESENT_MODE"), std::env::var_os("VECTORCRAFT_FRAME_LATENCY")) {
         Ok(overrides) => *presentation = overrides,
         Err(e) => {
-            eprintln!("vectorcraft: {e}");
+            eprintln!("vivid: {e}");
             return Err(std::process::ExitCode::FAILURE);
         }
     }
@@ -345,8 +345,7 @@ fn main() -> std::process::ExitCode {
     // must not clear an environment root and start the control channel without confinement.
     let mut control = automation_args::ControlArg::default();
     let root_env = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
-    let mut roots_args =
-        automation_args::AutomationArgs::new(root_env("VECTORCRAFT_AUTOMATION_READ_ROOT"), root_env("VECTORCRAFT_AUTOMATION_WRITE_ROOT"));
+    let mut roots_args = automation_args::AutomationArgs::new(root_env("VIVID_AUTOMATION_READ_ROOT"), root_env("VIVID_AUTOMATION_WRITE_ROOT"));
     let mut presentation = presentation::Overrides::default();
     let CommandLine { files: command_line_files, in_window_menus, new_instance, safe_mode: safe_mode_flag } =
         match read_command_line(std::env::args().skip(1), &mut control, &mut roots_args, &mut presentation) {
@@ -355,10 +354,10 @@ fn main() -> std::process::ExitCode {
         };
     let automation_args::AutomationArgs { read_roots, write_roots, .. } = roots_args;
     // After the arguments: the flags and `--version` win over a bad environment value.
-    let control_options = match ControlOptions::resolve(control.options(), &EnvNames::for_app("VECTORCRAFT")) {
+    let control_options = match ControlOptions::resolve(control.options(), &EnvNames::for_app("VIVID")) {
         Ok(options) => options,
         Err(e) => {
-            eprintln!("vectorcraft: {e}");
+            eprintln!("vivid: {e}");
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -368,13 +367,13 @@ fn main() -> std::process::ExitCode {
     let control_token = match control_port.map(|_| control_options.server_token()).transpose() {
         Ok(token) => token.map(|token| (control_options.token_notice(&token), token)),
         Err(e) => {
-            eprintln!("vectorcraft: {e}");
+            eprintln!("vivid: {e}");
             return std::process::ExitCode::FAILURE;
         }
     };
     // Before desktop services, so every start-up warning is recorded (`logging`).
     let logger = logging::install();
-    // Files opened from the file manager while VectorCraft runs open in its window (#4892). Before
+    // Files opened from the file manager while Vivid runs open in its window (#4892). Before
     // the log file is attached: a launch that hands its files over leaves the running app's log be.
     #[cfg(not(target_os = "macos"))]
     // A launch that sets the presentation runs as its own app: a running app keeps its own surface.
@@ -392,7 +391,7 @@ fn main() -> std::process::ExitCode {
     system_fonts::install();
     #[cfg(target_os = "macos")]
     mac_fonts::install();
-    // VectorCraft's own Fonts folder, which text.addFontFiles copies fonts into.
+    // Vivid's own Fonts folder, which text.addFontFiles copies fonts into.
     prefs_dir::install_fonts();
     // The log file lives in the settings directory, next to the preferences; opened after the
     // arguments, so `--version` leaves no file behind. Records logged until now are written to it
@@ -401,7 +400,7 @@ fn main() -> std::process::ExitCode {
     if let Some(logger) = logger {
         match log_dir().filter(|_| prefs_enabled()) {
             Some(dir) => match logger.attach_dir(&dir) {
-                Ok(path) => log::info!("VectorCraft {}, log file {}", env!("CARGO_PKG_VERSION"), path.display()),
+                Ok(path) => log::info!("Vivid {}, log file {}", env!("CARGO_PKG_VERSION"), path.display()),
                 // Standard error only by now (`attach_dir` gave up on the file); unlike `eprintln!`, never panics.
                 Err(e) => log::warn!("no log file: {e}"),
             },
@@ -427,7 +426,7 @@ fn main() -> std::process::ExitCode {
             Ok(roots) => roots,
             Err(e) => {
                 log::error!("{e}");
-                eprintln!("vectorcraft: {e}");
+                eprintln!("vivid: {e}");
                 return std::process::ExitCode::FAILURE;
             }
         }
@@ -491,7 +490,7 @@ fn main() -> std::process::ExitCode {
     let shell_info = if forced_to_x11 { ShellInfo::current().backend(Backend::X11) } else { ShellInfo::current() };
     let titlebar_pref =
         if engine_pref("systemTitleBar").and_then(|v| v.as_bool()).unwrap_or(false) { TitleBarPref::System } else { TitleBarPref::Integrated };
-    let decision = decide_for(Prefix::new("VECTORCRAFT"), shell_info.backend, titlebar_pref);
+    let decision = decide_for(Prefix::new("VIVID"), shell_info.backend, titlebar_pref);
     let custom_titlebar = matches!(decision.frame, craft::window::policy::Frame::Integrated(_));
     let options = native_options(custom_titlebar);
     #[cfg(target_os = "linux")]
@@ -591,11 +590,11 @@ fn main() -> std::process::ExitCode {
     let run = |options: eframe::NativeOptions, app_creator: eframe::AppCreator<'_>| {
         #[cfg(target_os = "linux")]
         {
-            linux_stylus::run_native("VectorCraft", options, app_creator)
+            linux_stylus::run_native("Vivid", options, app_creator)
         }
         #[cfg(not(target_os = "linux"))]
         {
-            eframe::run_native("VectorCraft", options, app_creator)
+            eframe::run_native("Vivid", options, app_creator)
         }
     };
     let outcome = vectorcraft_engine::guard::catch_panic(|| {
@@ -606,7 +605,7 @@ fn main() -> std::process::ExitCode {
                 let winit_window = cc.winit_window().cloned();
                 let spec = InstallSpec::new(shell_info, Arc::new(SystemWindows))
                     .app_id(WINDOW_APP_ID)
-                    .placement(Arc::new(Mutex::new(Store::open("vectorcraft"))))
+                    .placement(Arc::new(Mutex::new(Store::open("vivid"))))
                     .frame(decision);
                 let spec = match start_pen(&winit_window) {
                     Some(pen) => spec.pen(pen),
@@ -621,7 +620,7 @@ fn main() -> std::process::ExitCode {
                 };
                 let (files, file_panels) = file_service(wake, folders);
                 let files = Arc::new(files);
-                craft::host::Host::builder(AppInfo { id: "vectorcraft", name: "VectorCraft", version: env!("CARGO_PKG_VERSION") })
+                craft::host::Host::builder(AppInfo { id: "vivid", name: "Vivid", version: env!("CARGO_PKG_VERSION") })
                     .i18n(vectorcraft_ui_egui::i18n::shared())
                     .settings(Arc::new(settings.clone()))
                     .files(files.clone())
@@ -646,10 +645,10 @@ fn main() -> std::process::ExitCode {
                 prefs_dir::attach_script_data(&mut session);
                 let mut app = VectorcraftApp::new(session, services(winit_window.clone()));
                 app.adopt_context(&cc.egui_ctx);
-                app.set_startup_update_check(true);
+                // A development bundle only checks the fork’s releases on explicit request.
                 load_prefs(&mut app, &settings);
                 safe_mode::after_start(&mut app, stopped);
-                // The saved PDF presets live in their own folder (also read by vectorcraft-cli),
+                // The saved PDF presets live in their own folder (also read by vivid-cli),
                 // which takes over from the copy the preferences file used to hold.
                 prefs_dir::attach_pdf_preset_store(&mut app.session);
                 // The custom dictionary's words, kept in their own file next to the preferences.
@@ -677,7 +676,7 @@ fn main() -> std::process::ExitCode {
                 }
                 // Data Recovery copies live next to the preferences too (none for runs without
                 // preferences, such as agents' test runs, unless the recoveryFolder preference is set).
-                if std::env::var_os("VECTORCRAFT_NO_PREFS").is_none() {
+                if std::env::var_os("VIVID_NO_PREFS").is_none() {
                     app.session.recovery.set_default_folder(folder("Data Recovery"));
                 }
                 let graphics_loss = GraphicsLoss::default();
@@ -690,20 +689,18 @@ fn main() -> std::process::ExitCode {
                         // A processor chosen in Settings can be the one that can't show the window.
                         if chosen_gpu {
                             app.status(format!(
-                                "The graphics processor tried first couldn't show the window, so VectorCraft started again on {summary} (Settings › Performance › Graphics Processor › Automatic uses the one that drives your display)"
+                                "The graphics processor tried first couldn't show the window, so Vivid started again on {summary} (Settings › Performance › Graphics Processor › Automatic uses the one that drives your display)"
                             ));
                         } else {
-                            app.status(format!(
-                                "The graphics processor tried first couldn't show the window, so VectorCraft started again on {summary}"
-                            ));
+                            app.status(format!("The graphics processor tried first couldn't show the window, so Vivid started again on {summary}"));
                         }
                     } else if let Some(crash) = &crash {
                         app.status(match crash {
                             gpu::Crash::Adapter { name, .. } => format!(
-                                "The last start of VectorCraft ended on {name} before its window appeared, so it started on {summary}. To try that graphics processor again, change Preferences › Performance › Graphics Processor or start with WGPU_BACKEND set"
+                                "The last start of Vivid ended on {name} before its window appeared, so it started on {summary}. To try that graphics processor again, change Preferences › Performance › Graphics Processor or start with WGPU_BACKEND set"
                             ),
                             gpu::Crash::Listing => format!(
-                                "The last start of VectorCraft ended while it listed the graphics processors, so it started on {summary} with OpenGL alone. To try the other graphics backends again, change Preferences › Performance › Graphics Processor or start with WGPU_BACKEND set"
+                                "The last start of Vivid ended while it listed the graphics processors, so it started on {summary} with OpenGL alone. To try the other graphics backends again, change Preferences › Performance › Graphics Processor or start with WGPU_BACKEND set"
                             ),
                         });
                     }
@@ -758,7 +755,7 @@ fn main() -> std::process::ExitCode {
                         }
                         Err(e) => {
                             log::error!("no control channel on port {port}: {e}");
-                            eprintln!("vectorcraft: can't listen on port {port}: {e}");
+                            eprintln!("vivid: can't listen on port {port}: {e}");
                         }
                     }
                 }
@@ -815,7 +812,7 @@ fn main() -> std::process::ExitCode {
     match outcome {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            log::error!("VectorCraft stopped: {e}");
+            log::error!("Vivid stopped: {e}");
             std::process::ExitCode::FAILURE
         }
     }

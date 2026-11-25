@@ -1342,7 +1342,7 @@ impl Default for UiState {
     fn default() -> Self {
         Self {
             legacy_language: None,
-            brightness: Brightness::MediumDark,
+            brightness: Brightness::default(),
             dock_workspace: std::sync::Arc::new(crate::panel_docking::default_workspace(&[])),
             tools_last_used: Default::default(),
             strips_hidden_with: Default::default(),

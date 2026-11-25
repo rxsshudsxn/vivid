@@ -1,0 +1,23 @@
+# Vivid design system
+
+Vivid uses the existing egui shell and Craft theme resolver. The [Vivid Studio tokens](../../assets/vivid/theme.json) define the light and dark endpoints of Modern appearance. The medium brightness levels, other accent options and Classic remain available through Preferences. New profiles start in Light.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| Paper | `#F7F6F3` | Default panel and toolbar surface, reversed wordmark on dark |
+| Charcoal | `#0F0F10` | Primary text, dark surround, icon tile |
+| Signal Pink | `#FF2D8A` | Terminal dot, brand detail and accent seed |
+| Mist | `#E6E5E8` | Light canvas surround, hover and dividers |
+| Stone | `#B9B8BF` | Neutral border and muted text on dark |
+
+Use a deeper pink for small active controls on Paper. Use Charcoal for primary text and a separate darker neutral for secondary text. Show selection with a pressed surface or outline and the selected accessibility state. Retain egui’s keyboard focus ring independent of selection. The inherited status tokens distinguish warnings, errors and successful operations with a label or icon. Production cut paths, spot inks, separation names and artwork colour belong to the document model.
+
+| Component | Foundation |
+| --- | --- |
+| Type | Use the inherited licensed UI sans, semibold for headings and monospace for numeric diagnostics. Source Sans 3, Inter and JetBrains Mono are credited upstream. Wordmark lettering is outlined. Retain UI scaling and the platform fallback. |
+| Spacing | Use shared density and scaling tokens. Use 4 pt within a related control, 8 pt between controls and 16 pt between sections as layout guidance for future changes. |
+| Borders and radii | Use a single thin divider between adjacent panels. Buttons retain the 4 pt app radius. Preserve field and popover radii from the platform theme. |
+| Buttons and inputs | Prefer one visible primary action. Pair toggle colour with pressed state. Keep translated field names, tab order and numeric scrubbing from the existing widgets. |
+| Toolbars and panels | Use surface and divider tokens. Keep tools in their existing groups and preserve the keyboard path to each command. Use existing symbol sizes and density settings, typically 16 pt artwork on a larger hit target. |
+| Agent connection | A connected state should identify the active document and backend. Working state should include a text label with any pink indicator. Existing MCP transport supplies the M1 foundation. Connection controls and activity review belong to M3. |
+| Light and dark | The canvas surround follows the theme. An artboard and exported artwork take their colours from document data in either appearance. |

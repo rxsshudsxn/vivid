@@ -3,11 +3,11 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
-/// Returns the path of `name` in `vectorcraft-cli-test-<pid>` in the temp folder. The first call removes
+/// Returns the path of `name` in `vivid-cli-test-<pid>` in the temp folder. The first call removes
 /// that folder and creates it again empty.
 fn tmp(name: &str) -> std::path::PathBuf {
     static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
-    DIR.get_or_init(|| empty_dir(std::env::temp_dir().join(format!("vectorcraft-cli-test-{}", std::process::id())))).join(name)
+    DIR.get_or_init(|| empty_dir(std::env::temp_dir().join(format!("vivid-cli-test-{}", std::process::id())))).join(name)
 }
 
 /// Removes `dir` and everything in it, creates it again empty and returns it.
@@ -23,14 +23,9 @@ fn approval_param_needs_the_start_up_flag(key: &str, value: Value) {
     let module = vectorcraft_format::base64_encode(include_bytes!("../../../../crates/plugins/tests/fixtures/desaturate.wasm"));
     let steps = tmp(&format!("{key}.json"));
     std::fs::write(&steps, json!([{"command": "plugin.install", "params": {"dataBase64": module, key: value}}]).to_string()).unwrap();
-    let config = empty_dir(std::env::temp_dir().join(format!("vectorcraft-cli-test-{key}-{}", std::process::id())));
+    let config = empty_dir(std::env::temp_dir().join(format!("vivid-cli-test-{key}-{}", std::process::id())));
     let run = |extra: &[&str]| {
-        Command::new(crate::bin())
-            .env("VECTORCRAFT_CONFIG_DIR", &config)
-            .args(["run", "--commands", steps.to_str().unwrap()])
-            .args(extra)
-            .output()
-            .unwrap()
+        Command::new(crate::bin()).env("VIVID_CONFIG_DIR", &config).args(["run", "--commands", steps.to_str().unwrap()]).args(extra).output().unwrap()
     };
     let out = run(&[]);
     assert!(!out.status.success());
@@ -39,11 +34,11 @@ fn approval_param_needs_the_start_up_flag(key: &str, value: Value) {
     let out = run(&["--allow-plugin-grants"]);
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
 
-    let mcp_config = empty_dir(std::env::temp_dir().join(format!("vectorcraft-cli-test-mcp-{key}-{}", std::process::id())));
+    let mcp_config = empty_dir(std::env::temp_dir().join(format!("vivid-cli-test-mcp-{key}-{}", std::process::id())));
     let mcp_install = |extra: &[&str]| -> Value {
         let mut child = Command::new(crate::bin())
-            .env("VECTORCRAFT_CONFIG_DIR", &mcp_config)
-            .args(["mcp", "--headless"])
+            .env("VIVID_CONFIG_DIR", &mcp_config)
+            .args(["mcp", "--headless", "--automation-read-root", tmp("").to_str().unwrap(), "--automation-write-root", tmp("").to_str().unwrap()])
             .args(extra)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -69,8 +64,14 @@ fn approval_param_needs_the_start_up_flag(key: &str, value: Value) {
     let refused = mcp_install(&[]);
     assert_eq!(refused["isError"], true, "without the flag: {refused}");
     assert!(refused["content"][0]["text"].as_str().unwrap().contains("--allow-plugin-grants"), "{refused}");
-    let accepted = mcp_install(&["--allow-plugin-grants"]);
-    assert_eq!(accepted["isError"], false, "with the flag: {accepted}");
+    let root = tmp("");
+    let root = root.to_str().unwrap();
+    let startup = Command::new(crate::bin())
+        .args(["mcp", "--allow-plugin-grants", "--automation-read-root", root, "--automation-write-root", root])
+        .output()
+        .unwrap();
+    assert!(!startup.status.success());
+    assert!(String::from_utf8_lossy(&startup.stderr).contains("cannot be used with automation roots"));
 }
 
 /// `run` and `mcp --headless` refuse `plugin.install`'s `grant` and `allowHeavy` unless the process was
@@ -88,7 +89,7 @@ fn plugin_grants_need_the_start_up_flag() {
         let out =
             Command::new(crate::bin()).args(["mcp", "--allow-plugin-grants", flag, root.to_str().unwrap()]).stdin(Stdio::null()).output().unwrap();
         assert!(!out.status.success(), "{flag}");
-        assert!(String::from_utf8_lossy(&out.stderr).contains("--allow-plugin-grants can't be used with"), "{flag}");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("MCP requires both --automation-read-root and --automation-write-root"), "{flag}");
     }
     let usage = Command::new(crate::bin()).arg("help").output().unwrap();
     assert!(String::from_utf8_lossy(&usage.stdout).contains("--allow-plugin-grants lets plugin.install's grant and allowHeavy take effect"));
@@ -276,7 +277,7 @@ fn run_refuses_malformed_commands_naming_the_step() {
     assert_eq!(printed, 2);
 }
 
-/// `--help` and `-h` right after a subcommand print the usage that `vectorcraft-cli help` prints.
+/// `--help` and `-h` right after a subcommand print the usage that `vivid-cli help` prints.
 #[test]
 fn help_after_a_subcommand_prints_the_usage() {
     let usage = Command::new(crate::bin()).arg("help").output().unwrap();
@@ -328,7 +329,7 @@ fn help_later_in_the_line_prints_the_usage() {
 fn help_as_an_option_value_goes_to_the_option() {
     let out = Command::new(crate::bin()).args(["run", "--cmd", "-h"]).output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(!out.status.success() && err.contains("vectorcraft-cli: step 0 (-h):") && out.stdout.is_empty(), "{err}");
+    assert!(!out.status.success() && err.contains("vivid-cli: step 0 (-h):") && out.stdout.is_empty(), "{err}");
     let out = Command::new(crate::bin()).args(["convert", "in.svg", "--range", "-h"]).output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success() && err.contains("convert needs IN and OUT") && out.stdout.is_empty(), "{err}");
@@ -336,8 +337,13 @@ fn help_as_an_option_value_goes_to_the_option() {
 
 #[test]
 fn mcp_headless_over_stdio() {
-    let mut child =
-        Command::new(crate::bin()).args(["mcp", "--headless"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut child = Command::new(crate::bin())
+        .args(["mcp", "--headless", "--automation-read-root", tmp("").to_str().unwrap(), "--automation-write-root", tmp("").to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
     {
         let mut stdin = child.stdin.take().unwrap();
         for m in [
@@ -354,7 +360,7 @@ fn mcp_headless_over_stdio() {
     assert!(out.status.success());
     let replies: Vec<Value> = String::from_utf8(out.stdout).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(replies.iter().map(|r| r["id"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2, 3, 4]);
-    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "vectorcraft");
+    assert_eq!(replies[0]["result"]["serverInfo"]["name"], "vivid-mcp");
     assert_eq!(replies[2]["result"]["isError"], false);
     assert_eq!(replies[3]["result"]["content"][0]["type"], "image");
 }
@@ -364,13 +370,18 @@ fn mcp_headless_over_stdio() {
 /// plug-ins.
 #[test]
 fn safe_mode_mcp_does_not_connect_to_a_running_app() {
-    let out = Command::new(crate::bin()).args(["--safe-mode", "mcp", "--connect", "127.0.0.1:9"]).env("VECTORCRAFT_NO_PREFS", "1").output().unwrap();
+    let out = Command::new(crate::bin()).args(["--safe-mode", "mcp", "--connect", "127.0.0.1:9"]).env("VIVID_NO_PREFS", "1").output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success() && err.contains("--safe-mode runs a headless session"), "{err}");
     // Something listening on the default address, as a running app does; a running app or another
     // program already holding it serves as well.
     let _app = std::net::TcpListener::bind(vectorcraft_mcp::DEFAULT_ADDR);
-    let out = Command::new(crate::bin()).args(["--safe-mode", "mcp"]).env("VECTORCRAFT_NO_PREFS", "1").stdin(Stdio::null()).output().unwrap();
+    let out = Command::new(crate::bin())
+        .args(["--safe-mode", "mcp", "--automation-read-root", tmp("").to_str().unwrap(), "--automation-write-root", tmp("").to_str().unwrap()])
+        .env("VIVID_NO_PREFS", "1")
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success() && err.contains("MCP server on stdio (headless)"), "{err}");
 }
@@ -466,12 +477,15 @@ fn automation_roots(base: &std::path::Path) {
         let err = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success() && err.contains(why), "{args:?}: {err}");
     };
-    fails(&["mcp", "--automation-read-root", &dir("missing")], "cannot open the automation read root");
-    fails(&["mcp", "--automation-read-root", &dir("in"), "--automation-read-root", &dir("missing")], "cannot open the automation read root");
+    fails(&["mcp", "--automation-read-root", &dir("missing"), "--automation-write-root", &dir("out")], "cannot open the automation read root");
+    fails(
+        &["mcp", "--automation-read-root", &dir("in"), "--automation-read-root", &dir("missing"), "--automation-write-root", &dir("out")],
+        "cannot open the automation read root",
+    );
     fails(&["mcp", "--automation-write-root"], "needs a folder");
     fails(
         &["mcp", "--connect", "127.0.0.1:1", &format!("--automation-write-root={}", dir("out"))],
-        "a running app enforces its own roots: start it with `vectorcraft --control <port>",
+        "MCP requires both --automation-read-root and --automation-write-root",
     );
 
     let mut child = Command::new(crate::bin())
@@ -534,8 +548,13 @@ fn automation_roots(base: &std::path::Path) {
 #[test]
 fn mcp_protocol_over_stdio() {
     use std::io::{BufRead, BufReader};
-    let mut child =
-        Command::new(crate::bin()).args(["mcp", "--headless"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new(crate::bin())
+        .args(["mcp", "--headless", "--automation-read-root", tmp("").to_str().unwrap(), "--automation-write-root", tmp("").to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
     let mut stdin = child.stdin.take().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut notes = vec![];
@@ -583,7 +602,7 @@ fn exercise_mcp_core(
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}),
     );
     let r = mcp_recv(lines, notes, 1);
-    assert_eq!(r["result"]["serverInfo"]["name"], "vectorcraft");
+    assert_eq!(r["result"]["serverInfo"]["name"], "vivid-mcp");
     assert!(r["result"]["capabilities"]["prompts"].is_object(), "{r}");
     mcp_send(stdin, json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
 
@@ -711,7 +730,7 @@ fn run_command(id: u64, command: &str, params: Value) -> Value {
     json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"run_command","arguments":{"command":command,"params":params}}})
 }
 
-/// `vectorcraft-cli commands | head -1` panicked with "failed printing to
+/// `vivid-cli commands | head -1` panicked with "failed printing to
 /// stdout: Broken pipe (os error 32)" and exit status 101.
 #[test]
 fn closed_stdout_ends_quietly() {
@@ -725,7 +744,7 @@ fn closed_stdout_ends_quietly() {
     assert!(out.status.success() && !err.contains("panicked"), "{:?}: {err}", out.status);
 }
 
-/// #1005: `run` whose reader has gone (`vectorcraft-cli run … | true`) ends quietly with status 0,
+/// #1005: `run` whose reader has gone (`vivid-cli run … | true`) ends quietly with status 0,
 /// and its later steps still run; a failing step still fails.
 #[test]
 fn run_with_a_closed_stdout_ends_quietly_and_finishes_the_batch() {
@@ -743,7 +762,7 @@ fn run_with_a_closed_stdout_ends_quietly_and_finishes_the_batch() {
     assert!(!out.status.success());
 }
 
-/// A fresh settings folder for one test (`VECTORCRAFT_CONFIG_DIR`), so no run reads or writes the
+/// A fresh settings folder for one test (`VIVID_CONFIG_DIR`), so no run reads or writes the
 /// developer's real profile.
 fn config_dir(name: &str) -> std::path::PathBuf {
     let dir = tmp(&format!("config-{name}"));
@@ -751,11 +770,11 @@ fn config_dir(name: &str) -> std::path::PathBuf {
     dir
 }
 
-/// One `vectorcraft-cli run` with `steps` ((command, params)) against the settings folder `config`;
+/// One `vivid-cli run` with `steps` ((command, params)) against the settings folder `config`;
 /// the result of each step.
 fn run_in(config: &std::path::Path, steps: &[(&str, Value)]) -> Vec<Value> {
     let mut cmd = Command::new(crate::bin());
-    cmd.arg("run").env("VECTORCRAFT_CONFIG_DIR", config).env_remove("VECTORCRAFT_NO_PREFS");
+    cmd.arg("run").env("VIVID_CONFIG_DIR", config).env_remove("VIVID_NO_PREFS");
     for (id, params) in steps {
         cmd.args(["--cmd", id, "--params", &params.to_string()]);
     }
@@ -820,15 +839,15 @@ fn saved_pdf_presets_and_loaded_profiles_survive_a_restart() {
     assert!(!profile_names(&r[1]).contains(&"StudioRGB3"));
 }
 
-/// Runs without preferences (`VECTORCRAFT_NO_PREFS`) keep what they save for the run only, and
+/// Runs without preferences (`VIVID_NO_PREFS`) keep what they save for the run only, and
 /// leave nothing in the settings folder.
 #[test]
 fn runs_without_preferences_remember_nothing() {
     let config = config_dir("noprefs");
     let out = Command::new(crate::bin())
         .args(["run", "--cmd", "pdf.preset.save", "--params", r#"{"name":"Press"}"#])
-        .env("VECTORCRAFT_CONFIG_DIR", &config)
-        .env("VECTORCRAFT_NO_PREFS", "1")
+        .env("VIVID_CONFIG_DIR", &config)
+        .env("VIVID_NO_PREFS", "1")
         .output()
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));

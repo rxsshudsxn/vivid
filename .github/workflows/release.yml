@@ -26,6 +26,8 @@ concurrency:
 jobs:
   # Regenerates contributors/contributors.json for the release commit; every build bundles it.
   credits:
+    # The inherited release definition publishes VectorCraft packages.
+    if: github.repository == 'storytold/vectorcraft'
     permissions:
       contents: read
       pull-requests: read

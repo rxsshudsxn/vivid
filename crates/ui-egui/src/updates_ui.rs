@@ -63,10 +63,7 @@ pub(crate) fn check(app: &mut VectorcraftApp) -> Result<Value, String> {
     }
     #[cfg(target_arch = "wasm32")]
     dialogs.with(|h| {
-        h.open(HostedAlert::new(Alert::new(
-            tl!("VectorCraft Updates").to_string(),
-            tl!("Update check is not supported in the web browser.").to_string(),
-        )));
+        h.open(HostedAlert::new(Alert::new(tl!("Vivid Updates").to_string(), tl!("Update check is not supported in the web browser.").to_string())));
     });
     Ok(Value::Null)
 }

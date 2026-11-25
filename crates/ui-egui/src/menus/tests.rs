@@ -79,7 +79,7 @@ fn answer_open(app: &mut VectorcraftApp, fields: Value, ok: bool) {
 fn help_f1_opens_discover_without_a_document() {
     let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
     let help = menu_nodes("Help");
-    assert!(command_rows(&help).iter().any(|(label, id, _)| (*label, *id) == ("VectorCraft Help…", "help.discover")));
+    assert!(command_rows(&help).iter().any(|(label, id, _)| (*label, *id) == ("Vivid Help…", "help.discover")));
     assert!(enabled(&app, "help.discover"));
     let ctx = crate::testing::ui_context();
     for _ in 0..3 {
@@ -289,17 +289,17 @@ fn menu_entry_shown_paths_keep_script_folder_names() {
     assert_eq!(script.shown_path, [crate::i18n::tr(de, "File"), crate::i18n::tr(de, "Scripts"), "File"]);
 }
 
-/// Outside macOS the window's menu bar has no VectorCraft menu, so Help lists no command under it.
+/// Outside macOS the window's menu bar has no Vivid menu, so Help lists no command under it.
 #[test]
 fn discover_leaves_out_menus_the_window_does_not_show() {
     crate::i18n::set_current(crate::i18n::Lang::EN);
     let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
     let app_menu: Vec<String> =
-        menu_entries(&app).into_iter().filter(|e| e.path.first().is_some_and(|t| t == "VectorCraft")).filter_map(|e| e.command).collect();
+        menu_entries(&app).into_iter().filter(|e| e.path.first().is_some_and(|t| t == "Vivid")).filter_map(|e| e.command).collect();
     assert!(!app_menu.is_empty());
     for id in app_menu {
         let found = app.run("help.discover.search", json!({"query": id})).unwrap();
-        let listed = found["results"].as_array().unwrap().iter().any(|hit| hit["path"][0] == "VectorCraft");
+        let listed = found["results"].as_array().unwrap().iter().any(|hit| hit["path"][0] == "Vivid");
         assert_eq!(listed, cfg!(target_os = "macos"), "{id}: {found}");
     }
 }

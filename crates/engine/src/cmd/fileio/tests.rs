@@ -1620,3 +1620,18 @@ fn export_for_screens_jpgs_open_in_every_colour_model() {
         }
     }
 }
+
+#[test]
+fn an_import_keeps_its_source_for_links_and_asks_for_a_native_destination() {
+    let mut s = Session::new();
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="32"><path d="M0 0L40 20L0 32Z"/></svg>"#;
+    open_bytes(&mut s, "Panel.svg", svg, Some("/art/Panel.svg".into())).unwrap();
+    assert_eq!(s.doc().unwrap().links_from.as_deref(), Some("/art/Panel.svg"));
+    let first = save_plan(&s, SaveMode::Save, &Value::Null).unwrap();
+    assert!(first.path.is_none());
+    assert_eq!(first.name, "Panel.vivid");
+    let picked = save_plan(&s, SaveMode::SaveAs, &json!({"path":"/work/Panel.vivid"})).unwrap();
+    save_with(&mut s, picked, |_, _| Ok(())).unwrap();
+    let next = save_plan(&s, SaveMode::Save, &Value::Null).unwrap();
+    assert_eq!(next.path.as_deref(), Some("/work/Panel.vivid"));
+}

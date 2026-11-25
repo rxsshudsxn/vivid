@@ -1,0 +1,27 @@
+# Vivid brand
+
+**vivid.** is the wordmark. **Vivid** is the application name used in Finder, menus, window titles and accessibility labels. Use **Agent-native vector design.** as the descriptor, **Vector design, without the complexity.** for positioning, and **Anything but subtle.** for editorial or launch material.
+
+The [light master](../../assets/vivid/wordmark.svg) and [dark master](../../assets/vivid/wordmark-dark.svg) contain original outlined lowercase letters. A single Signal Pink terminal dot carries the accent on both grounds. Keep the full word and its dot together, leave at least an i-stem of clear space, and retain the width-to-height ratio. The masters have no font dependency.
+
+## Icon review
+
+![Three original concepts at presentation and Dock sizes](media/icon-concepts.png)
+
+| Concept | Construction | Vector master |
+| --- | --- | --- |
+| A · Monogram | A broad V with parallel inner and outer diagonals on a charcoal tile. | [A](../../assets/vivid/concept-a.svg) |
+| B · Counterform | A straight edge and two converging curves leave an open geometric counter. | [B](../../assets/vivid/concept-b.svg) |
+| C · Signal | A paper diagonal meets a rising pink stroke with a small break near its tip. | [C](../../assets/vivid/concept-c.svg) |
+
+All three share a rounded charcoal tile and clear inset. The sheet shows 64, 32 and 16 pixel raster previews. Approval of the final icon is recorded in the milestone.
+
+## Design references and provenance
+
+The local Subtle repository supplied reference material for a charcoal tile, a single pink accent, a proportional semibold wordmark, token-sized controls and a compact Connect Agent entry. Its current pink ribbon icon has owner permission specific to Subtle. Vivid’s icon paths and lettering were drawn independently. Subtle’s macOS package uses its own executable, bundle ID and ICNS. Its agent review keeps the active document and external edits visible in the desktop. See Subtle’s `attribution/pending/subtle-product-identity.md`, `crates/ui-egui/src/toolbar.rs`, `assets/icons/app/subtle/`, `assets/platforms/macos/Subtle-Info.plist.in` and `docs/SUBTLE_M3_AGENT_REPORT.md` in the local checkout.
+
+Paper’s published editor and connection documentation informed the canvas-first hierarchy, on-demand connection controls and restrained panel emphasis. All Vivid assets are local originals. [Paper](https://paper.design/) · [Paper’s connection documentation](https://paper.design/docs/mcp)
+
+The local Output folders inspected contained production job files. A standalone OUTPUT brand kit, interface preview or installed application was unavailable there. The project adds no dependency on either reference application.
+
+To reproduce a review bundle’s icon sizes on macOS, build the CLI and run `python3 packaging/macos/vivid-icon.py c --out target/icon-review` with Pillow available. Substitute `a` or `b` for the other masters. The installer and egui use derivatives from the same master.

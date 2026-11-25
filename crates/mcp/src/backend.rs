@@ -13,15 +13,15 @@ pub trait Backend {
     fn call(&mut self, method: &str, params: Value) -> Result<Value, String>;
     /// True when a real UI is attached (`ui.*` methods like `ui.key` / `ui.inspect` work).
     fn has_ui(&self) -> bool;
-    /// Short human description ("headless", "remote 127.0.0.1:7979").
+    /// Short human description ("headless", "remote 127.0.0.1:17979").
     fn describe(&self) -> String;
 }
 
-/// The control token a running app was started with: `VECTORCRAFT_CONTROL_TOKEN`, else the
-/// trimmed content of the file `VECTORCRAFT_CONTROL_TOKEN_FILE` names. One place reads it, for
+/// The control token a running app was started with: `VIVID_CONTROL_TOKEN`, else the
+/// trimmed content of the file `VIVID_CONTROL_TOKEN_FILE` names. One place reads it, for
 /// MCP and the CLI alike.
 pub fn control_token() -> Result<String, String> {
-    let names = EnvNames::for_app("VECTORCRAFT");
+    let names = EnvNames::for_app("VIVID");
     let options = ControlOptions::from_env(&names).map_err(|e| e.to_string())?;
     let missing = || format!("no control token: set {} (or {} to a file that holds it)", names.token, names.token_file);
     if let Some(token) = options.token {
@@ -41,16 +41,27 @@ pub struct Remote {
     sock: SocketAddr,
     token: String,
     client: Option<ControlClient>,
+    expected_roots: Option<Value>,
 }
 
 impl Remote {
-    /// Connect to `addr` (e.g. `127.0.0.1:7979`) with the app's control `token`, failing fast when
+    /// Connect to `addr` (e.g. `127.0.0.1:17979`) with the app's control `token`, failing fast when
     /// nothing is listening.
     pub fn connect(addr: &str, token: &str) -> std::io::Result<Self> {
         let sock =
             addr.to_socket_addrs()?.next().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {addr}")))?;
         let client = ControlClient::connect(sock, token).map_err(std::io::Error::other)?;
-        Ok(Self { addr: addr.to_string(), sock, token: token.to_string(), client: Some(client) })
+        Ok(Self { addr: addr.to_string(), sock, token: token.to_string(), client: Some(client), expected_roots: None })
+    }
+
+    /// Confirm the desktop enforces exactly the CLI's scope, including after reconnecting.
+    pub fn with_roots(mut self, roots: &vectorcraft_engine::file_access::AutomationRoots) -> Result<Self, String> {
+        let scope = serde_json::json!(roots.directories());
+        if self.call("automation.matchesRoots", scope.clone())? != Value::Bool(true) {
+            return Err("start Vivid and vivid-cli with matching automation read and write roots".into());
+        }
+        self.expected_roots = Some(scope);
+        Ok(self)
     }
 
     pub fn addr(&self) -> &str {
@@ -67,11 +78,16 @@ impl Remote {
     fn open_client(&mut self, method: &str) -> Result<&mut ControlClient, String> {
         if !self.client.as_ref().is_some_and(ControlClient::is_usable) {
             self.client = None;
-            let client = ControlClient::connect(self.sock, &self.token)
-                .map_err(|e| format!("VectorCraft app at {} is not reachable: {e}; `{method}`: nothing was sent", self.addr))?;
+            let mut client = ControlClient::connect(self.sock, &self.token)
+                .map_err(|e| format!("Vivid app at {} is not reachable: {e}; `{method}`: nothing was sent", self.addr))?;
+            if let Some(scope) = &self.expected_roots
+                && client.call("automation.matchesRoots", scope.clone())? != Value::Bool(true)
+            {
+                return Err("the desktop automation roots changed; reconnect with matching roots".into());
+            }
             self.client = Some(client);
         }
-        self.client.as_mut().ok_or_else(|| format!("VectorCraft app at {} is not reachable; `{method}`: nothing was sent", self.addr))
+        self.client.as_mut().ok_or_else(|| format!("Vivid app at {} is not reachable; `{method}`: nothing was sent", self.addr))
     }
 }
 
@@ -88,9 +104,9 @@ impl Backend for Remote {
             // The connection survived: the app answered with this error.
             Err(e) if !client.is_broken() => Err(e),
             Err(_) if cancellable && vectorcraft_engine::cancel::is_cancelled() => Err(format!(
-                "VectorCraft app at {addr}: `{method}` cancelled; the app may still finish what it was asked, which can't be stopped from here"
+                "Vivid app at {addr}: `{method}` cancelled; the app may still finish what it was asked, which can't be stopped from here"
             )),
-            Err(e) => Err(format!("VectorCraft app at {addr}: `{method}` failed: {e}; operation may have completed; inspect state before retrying")),
+            Err(e) => Err(format!("Vivid app at {addr}: `{method}` failed: {e}; operation may have completed; inspect state before retrying")),
         }
     }
 

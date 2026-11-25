@@ -148,6 +148,15 @@ impl AutomationRoots {
         Arc::new(Self { read: both(&self.read, &other.read), write: both(&self.write, &other.write) })
     }
 
+    /// Canonical directories for pairing a client with the same desktop file scope.
+    pub fn directories(&self) -> (Vec<&Path>, Vec<&Path>) {
+        let mut read: Vec<_> = self.read.iter().map(|r| r.shown.as_path()).collect();
+        let mut write: Vec<_> = self.write.iter().map(|r| r.shown.as_path()).collect();
+        read.sort_unstable();
+        write.sort_unstable();
+        (read, write)
+    }
+
     /// The roots for people: `read A, B; write C` (`none` for a kind without any).
     pub fn describe(&self) -> String {
         let list = |roots: &[Root]| {

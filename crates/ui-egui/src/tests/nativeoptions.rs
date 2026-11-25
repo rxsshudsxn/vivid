@@ -230,5 +230,5 @@ fn the_web_save_as_dialog_shows_the_native_options() {
     assert!(f.get("__pick").is_some() && f.get("separateArtboards").is_some());
     answer(&mut app, &[("separateArtboards", json!(true))], true);
     let names: Vec<String> = written.borrow().iter().map(|(p, _)| p.clone()).collect();
-    assert_eq!(names, ["Untitled-1.vectorcraft", "Untitled-1-Artboard-1.vectorcraft", "Untitled-1-B.vectorcraft", "Untitled-1-C.vectorcraft"]);
+    assert_eq!(names, ["Untitled-1.vivid", "Untitled-1-Artboard-1.vivid", "Untitled-1-B.vivid", "Untitled-1-C.vivid"]);
 }

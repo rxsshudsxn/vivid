@@ -147,13 +147,14 @@ fn the_macos_bundle_opens_every_readable_format() {
     assert!(!plist.contains("<key>NSDocumentClass</key>"), "not an NSDocument app: AppKit would refuse the files");
     let types = plist.matches("<key>CFBundleTypeName</key>").count();
     assert!(types > 1 && plist.matches("<key>LSHandlerRank</key>").count() == types, "every document type has a rank");
-    assert_eq!(plist.matches("<string>Owner</string>").count(), 2, "only VectorCraft documents and templates are owned");
+    assert_eq!(plist.matches("<string>Owner</string>").count(), 1, "only the Vivid document type is owned");
 }
 
 /// The MIME types a Linux desktop gives each extension in `OPEN_EXTS` but `UNASSOCIATED_EXTS`
 /// (one row per type): shared-mime-info's, or one that `ai.storyteller.vectorcraft.mime.xml`
 /// declares.
 const LINUX_TYPES: &[(&str, &str)] = &[
+    ("vivid", "application/x-vivid"),
     ("vectorcraft", "application/x-vectorcraft"),
     ("drawcraft", "application/x-vectorcraft"),
     ("svg", "image/svg+xml"),

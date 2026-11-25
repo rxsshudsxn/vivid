@@ -12,20 +12,14 @@ use super::{VectorcraftApp, prefs_dir};
 /// The file the settings were kept in before `config.toml`.
 const LEGACY_FILE: &str = "ui.json";
 
-/// The DrawCraft folder (the project's former name), read once if there are no VectorCraft
-/// preferences yet, so settings survive the rename.
-fn legacy_dir() -> Option<PathBuf> {
-    prefs_dir::profile::prefs_dir(true)
-}
-
 /// Where the log files live: `logs` in the preferences folder (see `logging`).
 pub(crate) fn log_dir() -> Option<PathBuf> {
     Some(prefs_dir::prefs_dir()?.join("logs"))
 }
 
-/// Runs without preferences (`VECTORCRAFT_NO_PREFS`, agents' test runs) neither read nor write them.
+/// Runs without preferences (`VIVID_NO_PREFS`, agents' test runs) neither read nor write them.
 pub(crate) fn prefs_enabled() -> bool {
-    std::env::var_os("VECTORCRAFT_NO_PREFS").is_none()
+    std::env::var_os("VIVID_NO_PREFS").is_none()
 }
 
 /// The saved preferences, opened before the window (they hold its size and position). The folder is
@@ -35,7 +29,7 @@ pub(crate) fn open_store() -> (SharedSettings<AppSettings>, LoadReport) {
     let (location, legacy) = match prefs_dir::prefs_dir().filter(|_| prefs_enabled()) {
         Some(dir) => {
             let file = |dir: PathBuf| LegacyFile { path: dir.join(LEGACY_FILE), parse: parse_legacy };
-            let legacy = std::iter::once(file(dir.clone())).chain(legacy_dir().map(file)).collect();
+            let legacy = vec![file(dir.clone())];
             (Location::Dir(dir), legacy)
         }
         None => (Location::Memory, Vec::new()),

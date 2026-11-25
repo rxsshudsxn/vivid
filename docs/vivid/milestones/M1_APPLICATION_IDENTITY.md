@@ -1,0 +1,74 @@
+# M1 · Application identity and brand system
+
+25 November 2026. Dedicated branch `codex/vivid-m1-application-identity`, based on the completed M0.1 commit `31f62cf356`. The operator approved M1 application identity and reserved the comprehensive interface redesign for M2 and agent interaction for M3.
+
+## Scope and baseline
+
+M0 verified the Rust desktop, CLI and MCP implementation. M0.1’s conditional recommendation permits identity work. The D05 default-import discrepancy, D06 print-reference limitation, PDF traversal failure and unverified agent approval cases remain release risks. The D01 raster follow-up is deferred. This milestone changes application identity, local storage, theme and native extension. The existing document schema, command registry and image payload representation remain the basis of native files.
+
+Acceptance requires a macOS bundle and Finder registration, a new profile, separate live agent credentials and address, explicit file roots, native round trips, legacy and Illustrator opens, SVG and PDF exchange, undo and redo, actual window captures and a user-approved icon.
+
+## Build and launch
+
+From the repository root on macOS with the M0 Rust toolchain and Xcode command line tools:
+
+```sh
+cargo build --locked --release -p vectorcraft -p vectorcraft-cli
+cargo xtask bundle
+open dist/Vivid.app
+dist/Vivid.app/Contents/MacOS/vivid-cli --version
+```
+
+Cargo retains the upstream package names. The bundle executable is `Vivid`, the standalone desktop executable is `vivid`, the CLI is `vivid-cli`, and MCP initialize identifies the server as `vivid-mcp`. The macOS bundle identifier is `app.vivid.desktop`; Finder’s owned document type is `app.vivid.desktop.document`. VectorCraft and DrawCraft files are alternate associations.
+
+The macOS profile is `~/Library/Application Support/Vivid`. Preferences, recent files, recovery, libraries, the single-instance rendezvous and logs use this profile. `VIVID_CONFIG_DIR` selects an isolated profile; `VIVID_NO_PREFS` is for ephemeral verification. Launching a new Vivid profile does not import VectorCraft or DrawCraft preferences. Subtle uses its own `app.subtle.desktop` bundle. The local macOS packaging target writes `dist/Vivid.app` beside the upstream bundle.
+
+The default `.vivid` extension uses the existing v4 envelope. Keeping its established magic, generator compatibility and document version avoids a serialization migration. Opening a newer inner document schema is refused before migration. Preserve the original source when importing artwork; Save As writes a new native file. Explicit exports continue to use the format registry.
+
+## Connect Codex
+
+Choose an existing artwork directory and a local token file readable only by the current user. The desktop and Codex must use the same path and folder scopes. For example, from the repository root on macOS:
+
+```sh
+vivid_art="$PWD/local-fixtures"
+vivid_out="$PWD/local-evidence"
+vivid_token="$HOME/Library/Application Support/Vivid/control-token"
+vivid_cli="$PWD/dist/Vivid.app/Contents/MacOS/vivid-cli"
+mkdir -p "$vivid_out" "$(dirname "$vivid_token")"
+(umask 077; set -C; openssl rand -hex 32 > "$vivid_token")
+dist/Vivid.app/Contents/MacOS/Vivid --new-instance --control 17979 \
+  --control-token-file "$vivid_token" \
+  --automation-read-root "$vivid_art" --automation-read-root "$vivid_out" \
+  --automation-write-root "$vivid_out"
+```
+
+Create the token once. In a second terminal with the same variables, register the local executable. The configuration stores the token file path.
+
+```sh
+codex mcp add vivid --env "VIVID_CONTROL_TOKEN_FILE=$vivid_token" -- \
+  "$vivid_cli" mcp --connect 127.0.0.1:17979 \
+  --automation-read-root "$vivid_art" --automation-read-root "$vivid_out" \
+  --automation-write-root "$vivid_out"
+codex mcp get vivid
+```
+
+Start a new Codex session. Use document inspection to check the active document title and UID before editing. A headless session uses the same executable with `mcp --headless` and its own explicit read/write roots. Explicit live mode reports a connection failure if the desktop is unavailable.
+
+## Distribution
+
+The macOS updater uses Vivid’s fork repository and bundle identity. The development desktop starts with automatic release checks off. Manual checks target the fork. Upstream credits, legal notices and compatible resource URI schemes retain their names. The release scripts support local ad-hoc signing. The inherited release workflow runs only in the upstream repository. Vivid public release, signing identities, notarization and cross-platform installers require separate release review. The desktop and CLI entry points inspected contain local diagnostic logging and an optional network update client. No analytics service was added.
+
+## Verification and visual approval
+
+The [design system](../DESIGN_SYSTEM.md) and [brand sheet](../BRAND.md) document the palette, component foundations, wordmark and three icon candidates. Build, native window, connection and regression results are recorded here as verified.
+
+| Check | Observed result |
+| --- | --- |
+| macOS registration | Launch Services selected Vivid.app for the synthetic `Studio.vivid` document. Vivid and the M0 VectorCraft bundle ran concurrently as regular Dock applications under `app.vivid.desktop` and `ai.storyteller.vectorcraft`. Subtle was independently registered under `app.subtle.desktop`. Its runtime coexistence was not exercised. |
+| Desktop identity | The accessibility tree named the application Vivid, its window “Studio.vivid — Vivid”, and its menu items About Vivid, Hide Vivid and Quit Vivid. An isolated profile wrote its own configuration and logs. An initial launch exposed a Medium Dark fallback in UI preference restoration. The UI default now uses the same Light setting as the engine. |
+| Headless interoperability | MCP initialized as `vivid-mcp` with protocol 2025-06-18 and 33 tools. Shape and anchor edits, undo and redo, clipping, two artboards, and a native save/reopen passed. The native test file was 30,741 bytes. SVG, PDF and AI samples reopened. A four-artboard VectorCraft file kept its original hash after Save As. One private AI fixture opened with 1,233 objects. The M0.1 fidelity qualifications still apply. |
+| Codex | A temporary Codex app-server configuration called `doc_inspect` through headless Vivid and returned a document UID and one artboard. The check used no model turn and made no persistent configuration changes. |
+| Format | All 43 native-format library tests passed, including rejection of an unsupported future document schema. |
+| Palette | The shared Craft theme parser resolved the checked-in definition as “Vivid Studio”. |
+
+The three icon masters are ready for visual review. Concept C is used in the review build as a provisional Dock icon. Final icon selection is reserved for the operator.

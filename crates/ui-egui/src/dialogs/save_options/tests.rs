@@ -117,7 +117,7 @@ fn a_formats_rows_and_routing() {
     // The save panel offers every save format, the document's own first.
     let labels: Vec<String> = picks.borrow()[0].filters.iter().map(|f| f.name.clone()).collect();
     assert_eq!(labels, ["VectorCraft", "VectorCraft Template", "PDF", "SVG", "SVG Compressed", "PDF-compatible .ai", "EPS"]);
-    assert_eq!(picks.borrow()[0].file_name.as_deref(), Some("Untitled-1.vectorcraft"));
+    assert_eq!(picks.borrow()[0].file_name.as_deref(), Some("Untitled-1.vivid"));
     assert!(written.borrow().is_empty(), "nothing is written before OK");
     // The Font menu holds its entries' ids.
     set(&mut app, "outlineText", json!("true"));
@@ -317,7 +317,7 @@ fn web_save_as_names_the_file_and_picks_the_format() {
     let (mut app, written) = web();
     save_as(&mut app, "file.saveAs");
     let d = dialog(&mut app);
-    assert_eq!((d.text("path"), d.text("format")), (Some("Untitled-1.vectorcraft"), Some("vectorcraft")));
+    assert_eq!((d.text("path"), d.text("format")), (Some("Untitled-1.vivid"), Some("vectorcraft")));
     assert_eq!(heading(true, "file.saveAs", false, "vectorcraft"), "Save As");
     assert!(d.contains("version"));
     frame(&mut app);

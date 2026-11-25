@@ -89,6 +89,12 @@ fn request(app: &mut VectorcraftApp, tx: &std::sync::mpsc::Sender<ControlRequest
 #[test]
 fn control_requests_stay_inside_the_roots() {
     let (mut app, tx, base) = confined("control");
+    let read = base.join("in").canonicalize().unwrap();
+    let write = base.join("out").canonicalize().unwrap();
+    let matched = request(&mut app, &tx, "automation.matchesRoots", json!([[read], [write]]));
+    assert_eq!(matched["result"], true, "{matched}");
+    let reversed = request(&mut app, &tx, "automation.matchesRoots", json!([[write], [read]]));
+    assert_eq!(reversed["result"], false, "{reversed}");
     let r = request(&mut app, &tx, "app.open", json!({"path": s(base.join("in/a.svg"))}));
     assert_eq!(r["ok"], true, "{r}");
     let r = request(&mut app, &tx, "app.open", json!({"path": s(base.join("outside/b.svg"))}));

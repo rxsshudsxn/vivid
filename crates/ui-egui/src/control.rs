@@ -1374,6 +1374,7 @@ fn collect_library_params(v: &Value, ids: &mut std::collections::BTreeSet<String
 fn dispatch(app: &mut VectorcraftApp, ctx: &egui::Context, method: &str, p: &Value) -> Reply {
     let s = |k: &str| p.get(k).and_then(Value::as_str);
     match method {
+        "automation.matchesRoots" => ok(json!(app.automation_roots.as_ref().is_some_and(|roots| json!(roots.directories()) == *p))),
         "engine.execute" | "ui.menu.invoke" | "command" => {
             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
             let params = p.get("params").cloned().unwrap_or(json!({}));

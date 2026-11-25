@@ -59,7 +59,7 @@ fn counted(unit: &str) -> Option<UnitKind> {
 
 /// The note under a setting the desktop app reads once, when it starts.
 fn applies_at_start() -> String {
-    tl!("Applies the next time VectorCraft starts.").to_string()
+    tl!("Applies the next time Vivid starts.").to_string()
 }
 
 /// The groups of a page, one per run of equal sections.

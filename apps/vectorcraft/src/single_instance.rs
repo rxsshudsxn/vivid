@@ -11,7 +11,7 @@
 //! launch exits. Anything else (no file, no listener, a wrong greeting, no answer) starts the launch
 //! as its own app, which replaces a stale file. Nothing received is ever run.
 //!
-//! Runs that start many apps side by side (`--control`, `VECTORCRAFT_NO_PREFS`) neither forward
+//! Runs that start many apps side by side (`--control`, `VIVID_NO_PREFS`) neither forward
 //! nor listen, and neither does a `--safe-mode` launch, which opens its files in an app of its own
 //! and leaves later launches to start theirs with plug-ins. `--new-instance` opens a launch's files
 //! in an app of its own. An app that stays in Safe Mode after the choice about a stopped plug-in
