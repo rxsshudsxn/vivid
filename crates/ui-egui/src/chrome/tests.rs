@@ -1538,10 +1538,7 @@ fn window_title_follows_the_active_file() {
     assert!(saved.contains("foo.svg") && saved.contains("Vivid"), "{saved}");
     app.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
     let modified = super::window_title(&app);
-    assert!(
-        modified != saved && modified.contains("foo.svg") && modified.contains("Vivid"),
-        "an edit marks the title: {saved} then {modified}"
-    );
+    assert!(modified != saved && modified.contains("foo.svg") && modified.contains("Vivid"), "an edit marks the title: {saved} then {modified}");
 }
 
 /// The document tabs over `app`, with the same per-frame view synchronization as the app.

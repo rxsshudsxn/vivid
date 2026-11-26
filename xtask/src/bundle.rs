@@ -1,5 +1,5 @@
 //! `cargo xtask bundle`: build the release app and wrap it as `dist/Vivid.app` (macOS), with the
-//! Vivid icon set from the original vector master in `assets/vivid/`.
+//! Vivid icon set from the approved raster master in `assets/vivid/`.
 
 use std::path::Path;
 use std::process::Command;

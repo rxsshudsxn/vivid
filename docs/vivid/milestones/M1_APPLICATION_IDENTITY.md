@@ -104,7 +104,22 @@ Launch Services registered the revised bundle. The [128 px Finder icon](../media
 
 The M0 reference remains 24,336 passed, 23 failed and 55 ignored, with 10 inherited Clippy diagnostics. M1’s native-format library and packaging suites passed (43 and 84 tests), as did all nine macOS desktop entry-point integration tests. The first CLI suite run passed 38 of 40 tests. It exposed a missing scope summary on stderr and a help assertion that still expected the previous default extension. The CLI reports its configured roots again and the test checks both native extensions. Rerunning the 40 integration cases against the final release CLI passed all 40. The rebuilt CLI also repeated the full headless editing and file-exchange check.
 
-Early expanded runs stopped when the shared volume fell below 1 GiB. Only M1-created compiler caches were reclaimed. With space restored, the MCP library passed all 185 cases and 33 focused UI save and recovery cases passed. Eleven engine cases passed on the rebuilt test executable, including preservation of source bytes and explicit export destinations. These focused results cover the M1 changes. Workspace-wide regression parity requires comparison against the full baseline. Runtime checks additionally confirmed that ordinary Save on copies of SVG, PDF and VectorCraft files returned native data while the source bytes stayed identical.
+The expanded run covered every engine and egui library case. The table counts unique cases after rerunning failures against the corrected build. Workspace-wide regression parity remains unverified.
+
+| Library | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: |
+| Engine | 8,359 | 0 | 15 |
+| egui frontend | 3,767 | 22 | 0 |
+| Native format | 43 | 0 | 0 |
+| MCP | 185 | 0 | 0 |
+
+The first engine run had 34 failures. All 34 and the new source-preservation regression passed on the rebuilt executable. The plug-in instruction-budget case timed out with an unoptimized Wasmi interpreter and passed with Wasmi at optimization level 2. Its instruction and time limits stayed in force. The egui batch run initially had 30 failures. Eight passed on targeted reruns. The other 22 match the [M0 egui library cases](M0_TEST_RESULTS.md#failing-test-cases) by name. M0's separately failing colour-picker integration target was outside this library run.
+
+Ordinary Save returned native data for copies of SVG, PDF and VectorCraft documents while their source bytes stayed identical. Explicitly editing attached arrowhead, bevel and New Document profile resources still saved to those resources. All 52 associated editing and source-protection checks passed. The native Place filter includes `.vivid`. The macOS application menu retained the literal Vivid name across 20 languages, including languages with a translation for the colour adjective “vivid”.
+
+Run the library checks from the repository root with `cargo test --locked --lib --no-fail-fast -p vectorcraft-engine -p vectorcraft-ui-egui -p vectorcraft-format -p vectorcraft-mcp` on macOS. For this comparison, the early run hit a shared-volume limit below 1 GiB. After recovering M1 compiler scratch space, the UI harness ran from its crate directory in batches of at most 45 exact case names. The engine used an unoptimized test profile with reduced debug data. Its final targeted rerun optimized the four Wasmi packages at level 2.
+
+Changed-package Clippy with all targets, `--keep-going` and `-D warnings` stopped at the same ten diagnostic locations recorded in [M0](M0_FOUNDATION.md#inherited-clippy-findings). They originate in color, pathops, trace and js. Dependent packages did not all reach linting. Formatting, asset provenance, brand strings, cursor coverage, crate layering, PDF dependency pins, the generated UI command catalogue and the macOS property list passed.
 
 The approved icon uses the exact raster the operator reviewed. Its [editable vector construction](../../../assets/vivid/ribbon-dimensional.svg) is a separate, resolution-independent interpretation of the silhouette and lighting.
 
