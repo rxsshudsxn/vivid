@@ -11,5 +11,7 @@ Initial direction recorded on 24 November 2026. Accepted entries express product
 | Accepted | Keep editing and production local-first, with no mandatory account or subscription. | A local file and an explicitly connected local agent are sufficient for the core workflow. |
 | Proposed | Use `.vivid` for new native documents. | M2 must settle the header, schema, migration and legacy-save behaviour before adopting the extension. |
 | Open | Choose physical tolerances, supported artwork classes, stock constraints and initial print delivery target. | Each production milestone must define measurable limits and fixtures before implementation. |
+| Accepted · 26 November 2026 | M1 adopted `.vivid` for new native documents, superseding the proposed extension decision above. | The existing v4 envelope and compatible legacy readers were verified in the [M1 report](milestones/M1_APPLICATION_IDENTITY.md). |
+| Accepted · 26 November 2026 | M2 presents existing drawing and output tools on one open document. Defer creation of persistent production instances. | The [M2 acceptance criteria](milestones/M2_INTERFACE_REDESIGN.md) cover preservation of artwork, selection, history and identity through workspace switches. New source-to-instance links require their own implementation scope. |
 
 When a decision changes, append its replacement with the date, rationale, affected milestones and any migration consequence. Keep the earlier entry traceable.
