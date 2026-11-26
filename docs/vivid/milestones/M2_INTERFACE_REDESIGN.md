@@ -1,6 +1,6 @@
 # M2 · Design and Output workspaces
 
-The operator approved M1 at `4287eca6f264d05bbe2b1e7cb6d1719a03a495ef`. M2 runs on the dedicated branch `codex/vivid-m2-interface-redesign`. The original task list is preserved in commit `41eb1cfeab`. Desktop verification took place on Apple silicon, macOS 27.0.1 and Rust 1.95.0 on 26 November 2026. The macOS build is ready for visual review.
+The operator approved M1 at `4287eca6f264d05bbe2b1e7cb6d1719a03a495ef`. M2 runs on the dedicated branch `codex/vivid-m2-interface-redesign`. The original task list is preserved in commit `41eb1cfeab`. Desktop verification took place on Apple silicon, macOS 27.0.1 and Rust 1.95.0 on 26 November 2026. The operator accepted the macOS build at `314271a90d` on 26 November 2026.
 
 ## Scope and implementation
 
@@ -54,7 +54,7 @@ cargo test --locked -p vectorcraft-ui-egui --lib -- workspaces:: layout_migratio
 
 - The failing case, `chrome::tests::the_app_bar_gives_up_its_right_hand_controls_in_order`, already failed in [M0](M0_TEST_RESULTS.md) and [M1](M1_APPLICATION_IDENTITY.md). Its assertion remains enabled. Clippy completed for the changed desktop/UI targets with existing warnings. No diagnostic pointed to a changed line. Verification was scoped to the macOS workspace change. The full cross-platform CI suite and private import corpus were outside this run.
 - In a separate screenshot pass, one redundant remote click timed out after both dark windows were captured. The complete live workflow had passed. Both appearances were subsequently captured with accessibility active before drawing, and all four window trees exposed the workspace and panel controls. The cause of the single timeout was not established.
-- Visual acceptance is the outstanding decision. Review the amount of space for drawing in Design and the division between artboard navigation and plate inspection in Output. M3 requires separate approval.
+- The operator accepted the revised toolbar and both workspaces and approved the start of [M3](M3_AGENT_INTERACTION.md).
 
 ## Toolbar review revision
 
