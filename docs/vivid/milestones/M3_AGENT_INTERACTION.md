@@ -116,6 +116,15 @@ The locked Cargo release build produced `dist/Vivid.app` and its bundled CLI. Th
 | Recovery after terminating the disposable app | The native recovery store contained one copy. A fresh app process restored it as a modified drawing at x = 452 in the first run and x = 456 in the second. The new window had a new review identity and empty session activity. The SHA-256 of each original saved drawing stayed unchanged. |
 | Bundled headless MCP | Initialized as `vivid-mcp`, created a path and undid it. The original object count and document UID matched. The desktop-only review request returned its documented error. |
 
-**Open desktop acceptance.** The final foreground run reached a locked macOS session. The app launched, but the OS did not expose a foreground review window for pointer and keyboard input. The new **Stop after current step** and **Mark reviewed** controls still need a physical-input, accessibility-focus and visual pass in Output and Design. The earlier path-review screenshots above document the first M3 build. No final activity screenshots were captured in the locked session. To finish this check, use the interruption procedure above on an unlocked desktop and pair each new screenshot with its native accessibility tree.
+### Foreground keyboard and visual verification, 27 November 2026
+
+On the unlocked Mac, the packaged app from `84a37d157a` opened a disposable copy of the studio proof at 160.88% zoom. The test set macOS accessibility focus on each named button, confirmed the desktop accessibility tree reported it focused, and sent Space to that foreground Vivid process. The resulting change was checked through the live document and request history. The editing client was briefly paused during the Output run to allow focus and key delivery before the 256-step batch finished. The desktop remained active.
+
+| Workspace and capture | Native accessibility evidence | Result after pressing Space |
+| --- | --- | --- |
+| [Output in dark appearance](../media/m3-output-stopped.png) | `AXStaticText Stopped between steps · Run several commands` and `AXStaticText 11 / 256 steps processed` | **Stop after current step** produced **Stop requested**. After the client resumed it returned 11 completed steps, zero failures and an interruption. The stripe reached x = 452. One native Undo restored 441 and Redo restored 452. |
+| [Design in light appearance](../media/m3-design-interrupted.png) | `AXStaticText Outcome unknown · Run several commands`, `AXStaticText 9 / 256 steps processed` and `AXButton Mark reviewed` | The last progress update reported nine steps when the editing client exited. A fresh client inspected ten committed moves in the same drawing at x = 451. One Undo and Redo reproduced both positions. **Mark reviewed** dismissed that request and preserved x = 451. |
+
+Both images are 2880 × 1800 native window captures with matching accessibility-tree observations from the same run. The saved source retained its original checksum. Sharing was stopped and the temporary credential was removed.
 
 The full workspace suite and private Illustrator corpus were outside this agent-workflow run. Operator milestone acceptance remains open.
