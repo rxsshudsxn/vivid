@@ -26,6 +26,12 @@ def main():
                 art = pixels.convert("RGBA")
             opaque = art.getpixel((art.width // 2, art.height // 2))[3]
             art.putalpha(art.getchannel("A").point(lambda alpha: min(255, round(255 * alpha / opaque))))
+            # Finder supplies its own inset around the ICNS. The running app assigns
+            # its PNG directly to the Dock, so give just that representation a margin.
+            tile = art.copy()
+            tile.thumbnail((840, 840), Image.Resampling.LANCZOS)
+            runtime_art = Image.new("RGBA", (1024, 1024))
+            runtime_art.alpha_composite(tile, ((1024 - tile.width) // 2, (1024 - tile.height) // 2))
         else:
             stem = options.concept if options.concept.startswith("ribbon-") else f"concept-{options.concept}"
             rendered = Path(work) / "master.png"
@@ -37,6 +43,7 @@ def main():
                 for y in (0, art.height - 1):
                     if art.getpixel((x, y))[3] and min(art.getpixel((x, y))[:3]) > 245:
                         ImageDraw.floodfill(art, (x, y), (0, 0, 0, 0), thresh=30)
+            runtime_art = art
         iconset = Path(work) / "Vivid.iconset"
         iconset.mkdir()
         for points in (16, 32, 128, 256, 512):
@@ -46,7 +53,7 @@ def main():
                 suffix = "@2x" if scale == 2 else ""
                 image.save(iconset / f"icon_{points}x{points}{suffix}.png")
                 if scale == 1 and points in (128, 512):
-                    image.save(options.out / f"icon-{points}.png")
+                    runtime_art.resize((size, size), Image.Resampling.LANCZOS).save(options.out / f"icon-{points}.png")
         subprocess.run(["iconutil", "-c", "icns", iconset, "-o", options.out / "Vivid.icns"], check=True)
 
 

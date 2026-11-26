@@ -45,3 +45,5 @@ The [flat prototype](../../assets/vivid/ribbon-v.svg) uses warm paper on both ar
 The operator supplied the full-size Subtle icon to guide the surface finish. The [dimensional V study](media/ribbon-material-study.png) gives the paper faces a broad radius, with edge highlights and reflected pink at the inner bend. The operator approved this exact image for Vivid.app. The [application master](../../assets/vivid/app-icon.png) supplies the pixels in the ICNS and both egui icon sizes.
 
 The [editable dimensional master](../../assets/vivid/ribbon-dimensional.svg) reconstructs the silhouette with Bézier paths and separate lighting fills for the two ribbon faces. The raster study preserves the generated surface finish for comparison.
+
+For the running macOS Dock icon, centre the approved image on a transparent square. At 128 px the charcoal tile measures 103 px across at its centreline. Finder applies the system inset to the full-bleed ICNS itself.

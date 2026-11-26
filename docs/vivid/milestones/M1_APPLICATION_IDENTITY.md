@@ -138,3 +138,11 @@ The M0 and M1 release CLIs each passed all ten unchanged performance budgets on 
 | Native save | 38.26 ms | 38.42 ms | 300 ms |
 | Native open | 122.78 ms | 121.14 ms | 300 ms |
 | SVG export | 95.37 ms | 94.73 ms | 500 ms |
+
+### Home hover and Dock sizing · visual review
+
+The operator reported shimmering when crossing Home controls and an oversized Dock tile. In an isolated macOS window, the New button and Letter template retained their accessibility bounds while their paint changed after pointer entry. Home now paints its hover highlight immediately. A regression test enters a Learn button and a template tile under full system motion, checks that each visibly highlights, then compares the first hovered frame with the settled frame. All 12 Home tests passed. Formatting, asset attribution and brand checks passed. Package Clippy completed with warnings in other source files.
+
+In the rebuilt release, all nine macOS captures of each hovered control had identical pixels inside its accessible bounds, starting with the first capture after pointer entry. In the earlier build the first capture of each control differed from its settled appearance.
+
+The macOS icon packager now adds transparent space around the runtime PNG. The visible charcoal tile changed from 126 px to 103 px at the centreline of the 128 px icon and from 503 px to 413 px at 512 px. The release executable contained both generated PNGs. Finder added a second surround in a trial that also inset the ICNS. The final bundle uses the original ICNS, verified byte for byte, and Finder again rendered a single charcoal tile after refreshing the bundle registration. The approved master retains the SHA-256 recorded above.

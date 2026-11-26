@@ -125,6 +125,33 @@ fn home_screen(app: VectorcraftApp) -> Panel {
     home
 }
 
+#[test]
+fn home_hover_paints_its_final_highlight_on_entry() {
+    use craft::ui::testing::Fixture;
+
+    let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
+    let mut home = Fixture::new(move |ui| canvas::show(&mut app, ui));
+    home.room(egui::vec2(1000.0, 2400.0)).motion(craft::behavior::MotionMode::Full).idle(3);
+    for label in ["Draw paths with the Pen", "Letter, 612 × 792 pt"] {
+        let target = home.by_label(label).expect("visible Home control");
+        let surface = |shapes: Vec<egui::Shape>| {
+            shapes
+                .into_iter()
+                .filter_map(|shape| match shape {
+                    egui::Shape::Rect(r) if target.rect.expand(2.0).contains_rect(r.rect) => Some((r.rect, r.fill, r.stroke)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let rest = surface(home.frame_shapes());
+        let entry = surface(home.frame_shapes_with(vec![egui::Event::PointerMoved(target.center())]));
+        home.advance(0.3);
+        let hovered = surface(home.frame_shapes());
+        assert_ne!(rest, hovered, "{label} shows a hover highlight");
+        assert_eq!(entry, hovered, "{label} remains visually steady under the pointer");
+    }
+}
+
 /// The Home screen lists the first recent files (#663); opening one that can't be opened says so.
 #[test]
 fn home_lists_recent_files_and_a_click_opens_one() {

@@ -1,8 +1,9 @@
-use craft::behavior::IconId;
+use craft::behavior::{IconId, MotionMode};
 use craft::ui::buttons::Button;
 use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::Text;
 use craft::ui::layout_components::Row;
+use craft::ui::runtime::env::with_env;
 use craft::ui::shell::{RecentFile, StartAction, StartLink, StartScreen, Template};
 
 use super::{Ui, VectorcraftApp, json};
@@ -40,12 +41,20 @@ pub(super) fn home(app: &mut VectorcraftApp, ui: &mut Ui, rect: egui::Rect) {
     let mut pressed = None;
     let mut learn = |ui: &mut Ui| learn(app, ui, &mut pressed);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
-    let out = StartScreen::new(Bind::bound(&mut view), Bind::bound(&mut sort), &recent)
-        .max_recent(6)
-        .templates(&templates)
-        .links(&links)
-        .app_section(tl!("Learn"), &mut learn)
-        .show(&mut child);
+    // Use the final hover and focus colours on the first frame, including when the
+    // pointer crosses back and forth between adjacent controls or template tiles.
+    let out = with_env(
+        &mut child,
+        |env| env.motion = Some(MotionMode::Off),
+        |ui| {
+            StartScreen::new(Bind::bound(&mut view), Bind::bound(&mut sort), &recent)
+                .max_recent(6)
+                .templates(&templates)
+                .links(&links)
+                .app_section(tl!("Learn"), &mut learn)
+                .show(ui)
+        },
+    );
     app.ui.home_view = view;
     app.ui.home_sort = sort;
     for action in out.actions {
