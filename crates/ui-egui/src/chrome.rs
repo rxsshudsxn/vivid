@@ -156,6 +156,9 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
     if home != before {
         app.run("app.home", json!({})).ok();
     }
+    if app.services.native_menu.is_some() {
+        crate::workspaces::mode_switch(app, ui);
+    }
     // With the macOS menu bar the menus are at the top of the screen instead.
     if app.services.native_menu.is_none() && MenuBarUi::new(&app.menus.laid).show(ui).opened {
         // A menu opened: File › Scripts lists the Scripts folder as it is now.
@@ -167,7 +170,11 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
 /// first, before the menus narrow.
 fn trailing(ui: &mut Ui, app: &mut VectorcraftApp) {
     let safe = vectorcraft_plugins::safe_mode::active();
+    let focused = app.services.native_menu.is_some() && crate::workspaces::vivid_active(&app.ui);
     for t in Trailing::SHOWN.into_iter().filter(|t| safe || *t != Trailing::Safe) {
+        if focused && !matches!(t, Trailing::Search | Trailing::Safe) {
+            continue;
+        }
         match t.rank() {
             Some(rank) => {
                 Row::new().fit_rank(rank).show(ui, |ui, _| t.show(app, ui));

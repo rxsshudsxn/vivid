@@ -40,6 +40,7 @@ pub(crate) fn open_store() -> (SharedSettings<AppSettings>, LoadReport) {
 
 pub(crate) fn load_prefs(app: &mut VectorcraftApp, store: &SharedSettings<AppSettings>) {
     if !prefs_enabled() {
+        app.ui = AppSettings::default().ui;
         return;
     }
     let ui = store.lock().get().ui.clone();

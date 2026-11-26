@@ -21,3 +21,9 @@ Use a deeper pink for small active controls on Paper. Use Charcoal for primary t
 | Toolbars and panels | Use surface and divider tokens. Keep tools in their existing groups and preserve the keyboard path to each command. Use existing symbol sizes and density settings, typically 16 pt artwork on a larger hit target. |
 | Agent connection | A connected state should identify the active document and backend. Working state should include a text label with any pink indicator. Existing MCP transport supplies the M1 foundation. Connection controls and activity review belong to M3. |
 | Light and dark | The canvas surround follows the theme. An artboard and exported artwork take their colours from document data in either appearance. |
+
+## Desktop workspaces
+
+The macOS title bar puts **Design** and **Output** beside Home. The two segments form one keyboard stop. Use the arrow keys to move focus and Return or Space to choose. In either Vivid workspace, command search stays in the title bar. Window → Workspace also lists inherited presets and user layouts.
+
+Design starts with the compact drawing rail and a single 240 pt inspector with Properties and Layers tabs. Output gives its 310 pt inspector to Artboards, Separations Preview and Production Preflight. The default Output layout gives the drawing rail’s space back to the canvas. Users can reopen panels from Window, rearrange them and return to the arrangement they left in each workspace.

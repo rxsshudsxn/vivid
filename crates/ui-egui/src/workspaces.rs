@@ -110,7 +110,7 @@ pub struct Workspaces {
 
 impl Default for Workspaces {
     fn default() -> Self {
-        let mut set = WorkspaceSet::new(builtin_set());
+        let mut set = WorkspaceSet::new(builtin_set(&[]));
         set.current = ESSENTIALS_ID.into();
         Self { set, records: BTreeMap::new(), edited: BTreeMap::new(), edit_order: Vec::new() }
     }
@@ -121,7 +121,8 @@ impl Workspaces {
     /// again, only workspaces that exist keep records and remembered changes, no more than
     /// [`MAX_REMEMBERED`] are remembered, and an unknown current workspace becomes Essentials.
     pub fn sanitize(&mut self) {
-        self.set.builtin = builtin_set();
+        let saved: Vec<_> = self.set.saved.iter().map(|w| w.name.clone()).collect();
+        self.set.builtin = builtin_set(&saved);
         if self.set.find(&self.set.current).is_none() {
             self.set.current = ESSENTIALS_ID.into();
         }
@@ -164,6 +165,8 @@ impl Workspaces {
     /// has is dropped, and one per workspace is kept whatever the case.
     pub(crate) fn from_legacy(saved: &Value, order: &[DockTab]) -> (Workspaces, Outcome) {
         let mut out = Workspaces::default();
+        // Import user names before reserving the new workspace labels.
+        out.set.builtin.retain(|w| !is_vivid(&w.id));
         let mut outcome = Outcome { intact: true, converted: false };
         let list = |key: &str| saved.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
         let name_of = |v: &Value| v.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -199,6 +202,7 @@ impl Workspaces {
         }
         let current = saved.get("workspace").and_then(Value::as_str).and_then(|n| resolve(&out.set, n)).map(|w| w.id.clone());
         out.set.current = current.unwrap_or_else(|| ESSENTIALS_ID.into());
+        out.sanitize();
         (out, outcome)
     }
 }
@@ -278,8 +282,67 @@ pub fn builtins() -> Vec<Builtin> {
 }
 
 /// The built-ins as the framework's named workspaces.
-fn builtin_set() -> Vec<NamedWorkspace<String>> {
-    builtins().into_iter().map(|b| NamedWorkspace::new(builtin_id(b.name), b.name, crate::panel_docking::default_workspace(b.fronts))).collect()
+const DESIGN: &str = "vivid:design";
+pub(crate) const OUTPUT: &str = "vivid:output";
+const MODES: [(&str, &str); 2] = [(DESIGN, "Design"), (OUTPUT, "Output")];
+
+fn is_vivid(id: &str) -> bool {
+    matches!(id, DESIGN | OUTPUT)
+}
+
+// User workspaces created before M2 retain both their name and their command target.
+fn mode_name(label: &str, saved: &[String]) -> String {
+    let mut name = label.to_owned();
+    while saved.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+        name.push_str(" (Vivid)");
+    }
+    name
+}
+
+fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
+    let mut set: Vec<_> = MODES
+        .into_iter()
+        .map(|(id, label)| {
+            let layout = if id == DESIGN {
+                crate::panel_docking::inspector_workspace(&[(&["properties", "layers"], None)], 240.0, true)
+            } else {
+                crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["separations", "preflight"], None)], 310.0, false)
+            };
+            NamedWorkspace::new(id, mode_name(label, saved), layout)
+        })
+        .collect();
+    set.extend(builtins().into_iter().map(|b| NamedWorkspace::new(builtin_id(b.name), b.name, crate::panel_docking::default_workspace(b.fronts))));
+    set
+}
+
+pub(crate) fn fresh_desktop_ui() -> UiState {
+    let mut ui = UiState::default();
+    ui.workspaces.set.current = DESIGN.into();
+    if let Some(layout) = ui.workspaces.set.layout() {
+        ui.dock_workspace = Arc::new(layout.clone());
+    }
+    apply_record(&mut ui, &mode_record(DESIGN));
+    ui
+}
+
+fn mode_record(id: &str) -> WorkspaceRecord {
+    WorkspaceRecord { rulers: id == OUTPUT, toolbar_compact: true, task_bar: false, help_bar: false, ..WorkspaceRecord::default() }
+}
+
+pub(crate) fn vivid_active(ui: &UiState) -> bool {
+    is_vivid(&ui.workspaces.set.current)
+}
+
+pub(crate) fn mode_switch(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
+    use craft::behavior::Mixed;
+    use craft::ui::choice::Segmented;
+    use craft::ui::contract::{Bind, Entry, Show as _};
+    let entries = [Entry::new(DESIGN, tl!("Design")), Entry::new(OUTPUT, tl!("Output"))];
+    let current = MODES.iter().find(|(id, _)| *id == app.ui.workspaces.set.current).map_or(Mixed::Mixed, |(id, _)| Mixed::Same(*id));
+    let response = Segmented::new(tl!("Workspace"), Bind::given(current), &entries).show(ui);
+    if let Some(id) = response.value() {
+        crate::menus::invoke(app, "window.workspace", json!({"name": id}));
+    }
 }
 
 /// The chrome the set stores beside a layout, from `record`. Never read back: the record is the truth.
@@ -316,7 +379,8 @@ pub fn sync_touch_workspace(app: &mut VectorcraftApp, touch_screen: bool) {
 /// The workspace `key` names, built-ins first.
 fn resolve<'a>(set: &'a WorkspaceSet<String>, key: &str) -> Option<&'a NamedWorkspace<String>> {
     let key = key.trim().to_lowercase();
-    set.builtin.iter().chain(&set.saved).find(|w| w.id.to_lowercase() == key || w.name.to_lowercase() == key)
+    let all = || set.builtin.iter().chain(&set.saved);
+    all().find(|w| w.id.to_lowercase() == key).or_else(|| all().find(|w| w.name.to_lowercase() == key))
 }
 
 /// The workspace `key` names.
@@ -326,8 +390,7 @@ pub fn find<'a>(ui: &'a UiState, key: &str) -> Option<&'a NamedWorkspace<String>
 
 /// Whether `key` names a built-in workspace.
 pub fn is_builtin(ui: &UiState, key: &str) -> bool {
-    let key = key.trim().to_lowercase();
-    ui.workspaces.set.builtin.iter().any(|w| w.id.to_lowercase() == key || w.name.to_lowercase() == key)
+    find(ui, key).is_some_and(|found| ui.workspaces.set.builtin.iter().any(|w| w.id == found.id))
 }
 
 /// Whether `key` names the current workspace.
@@ -397,6 +460,9 @@ fn apply_record(ui: &mut UiState, w: &WorkspaceRecord) {
 
 /// The record `id` was saved with (a built-in's, or the user's).
 fn saved_record(w: &Workspaces, id: &str) -> WorkspaceRecord {
+    if is_vivid(id) {
+        return mode_record(id);
+    }
     w.records.get(id).cloned().or_else(|| builtins().into_iter().find(|b| builtin_id(b.name) == id).map(|b| b.record)).unwrap_or_default()
 }
 
@@ -510,7 +576,8 @@ pub fn rename(ui: &mut UiState, from: &str, to: &str) -> Result<(), String> {
 /// workspace commands.
 pub fn menu_items(saved: &[String]) -> Vec<crate::menus::Node> {
     use crate::menus::{Node, Sep, c, named};
-    let mut v: Vec<Node> = builtins().into_iter().map(|b| named(b.name, "window.workspace", json!({"name": b.name}))).collect();
+    let mut v: Vec<Node> = MODES.into_iter().map(|(id, label)| named(mode_name(label, saved), "window.workspace", json!({"name": id}))).collect();
+    v.extend(builtins().into_iter().map(|b| named(b.name, "window.workspace", json!({"name": b.name}))));
     if !saved.is_empty() {
         v.push(Sep);
         v.extend(saved.iter().map(|n| named(n.as_str(), "window.workspace", json!({"name": n}))));
@@ -679,6 +746,63 @@ mod tests {
 
     fn id_of(ui: &UiState, name: &str) -> String {
         find(ui, name).unwrap().id.clone()
+    }
+
+    #[test]
+    fn vivid_modes_switch_inspectors_without_editing_the_document() {
+        let mut app = app();
+        app.ui = crate::settings::AppSettings::default().ui.sanitized();
+        assert_eq!(current_name(&app.ui), "Design");
+        assert!(front(&app.ui, "properties"));
+        let design = app.ui.dock_workspace.clone();
+        assert!(!design.layout().contains(&"separations".to_string()));
+        app.run("file.new", json!({})).unwrap();
+        app.run("shape.rectangle", json!({"x":5,"y":8,"width":32,"height":16})).unwrap();
+        let state = app.session.active().unwrap();
+        let (uid, doc, selection, steps) = (state.uid, state.doc.clone(), state.selection.clone(), state.history.undo.len());
+        app.run("window.workspace", json!({"name":OUTPUT})).unwrap();
+        assert!(front(&app.ui, "artboards") && front(&app.ui, "separations"));
+        assert!(app.ui.dock_workspace.layout().contains(&"preflight".to_string()));
+        let restored = app.ui.clone().sanitized();
+        assert_eq!(restored.dock_workspace, app.ui.dock_workspace);
+        app.run("window.workspace", json!({"name":DESIGN})).unwrap();
+        assert_eq!(app.ui.dock_workspace.layout(), design.layout());
+        let state = app.session.active().unwrap();
+        assert!(Arc::ptr_eq(&doc, &state.doc));
+        assert_eq!((state.uid, &state.selection, state.history.undo.len()), (uid, &selection, steps));
+    }
+
+    #[test]
+    fn mode_switch_accepts_pointer_and_keyboard() {
+        use crate::tests::panel_harness::Panel;
+        let mut app = app();
+        app.ui = fresh_desktop_ui();
+        let mut panel = Panel::new(app, mode_switch);
+        panel.click("Output");
+        assert_eq!(panel.app().ui.workspaces.set.current, OUTPUT);
+        panel.focus("Output");
+        panel.key(egui::Key::ArrowLeft, egui::Modifiers::NONE);
+        assert!(panel.focused("Design"));
+        panel.key(egui::Key::Enter, egui::Modifiers::NONE);
+        assert_eq!(panel.app().ui.workspaces.set.current, DESIGN);
+    }
+
+    #[test]
+    fn imported_design_and_output_layouts_remain_independently_selectable() {
+        let saved = json!({"workspace":"Design","custom_workspaces":[{"name":"Design"},{"name":"Output"}]});
+        let (spaces, report) = Workspaces::from_legacy(&saved, &DockTab::ALL);
+        assert!(report.intact);
+        let mut app = app();
+        app.ui.workspaces = spaces;
+        assert_eq!(current_name(&app.ui), "Design");
+        for (builtin, name) in MODES {
+            assert!(!is_builtin(&app.ui, name));
+            let custom_id = id_of(&app.ui, name);
+            switch(&mut app, builtin).unwrap();
+            assert_eq!(app.ui.workspaces.set.current, builtin);
+            switch(&mut app, name).unwrap();
+            assert_eq!(app.ui.workspaces.set.current, custom_id);
+        }
     }
 
     /// What a workspace applies and what it leaves alone: a switch does not touch UI brightness.

@@ -8,11 +8,17 @@ use serde_json::Value;
 use crate::{UiState, VectorcraftApp};
 
 /// What Vivid saves between runs.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     /// The UI state with the engine preferences (`engine_prefs`).
     pub ui: UiState,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self { ui: crate::workspaces::fresh_desktop_ui() }
+    }
 }
 
 impl Settings for AppSettings {
