@@ -124,3 +124,17 @@ Changed-package Clippy with all targets, `--keep-going` and `-D warnings` stoppe
 The approved icon uses the exact raster the operator reviewed. Its [editable vector construction](../../../assets/vivid/ribbon-dimensional.svg) is a separate, resolution-independent interpretation of the silhouette and lighting.
 
 The approved raster SHA-256 is `a23f8c383ccc205e4608dea101ed090b5ba60f53552137ee46bf1e587446bf6f`. Packaging scales that image and normalizes the near-opaque tile interior for macOS. Both embedded PNG sizes have transparent corners and an opaque centre.
+
+### Final bundle verification · 26 November
+
+The release bundle built from the M1 implementation at `a096d7c8d5` reported version 0.24.1. Its property list passed validation, its ICNS matched the approved resource, and both embedded PNG sizes matched the generated images. All nine desktop and 40 CLI entry-point tests passed against the packaged executables. The final bundle passed the native, legacy, SVG, PDF and Illustrator workflow in both headless and live mode. Codex independently inspected document UID 1 with one artboard headlessly and UID 6 with two artboards in the foreground desktop.
+
+The M0 and M1 release CLIs each passed all ten unchanged performance budgets on the 50,000-path scene, back to back on the same ten-core Mac at a reported load average of 5.2. An earlier run during compilation exceeded four budgets. Reproduce with `dist/Vivid.app/Contents/MacOS/vivid-cli perf --paths 50000`.
+
+| Operation | M0 | M1 | Budget |
+| --- | ---: | ---: | ---: |
+| Fit page render | 40.65 ms | 39.72 ms | 100 ms |
+| Render at 400% zoom | 11.94 ms | 12.62 ms | 16 ms |
+| Native save | 38.26 ms | 38.42 ms | 300 ms |
+| Native open | 122.78 ms | 121.14 ms | 300 ms |
+| SVG export | 95.37 ms | 94.73 ms | 500 ms |
