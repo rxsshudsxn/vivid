@@ -19,7 +19,7 @@ Use a deeper pink for small active controls on Paper. Use Charcoal for primary t
 | Borders and radii | Use a single thin divider between adjacent panels. Buttons retain the 4 pt app radius. Preserve field and popover radii from the platform theme. |
 | Buttons and inputs | Prefer one visible primary action. Pair toggle colour with pressed state. Keep translated field names, tab order and numeric scrubbing from the existing widgets. |
 | Toolbars and panels | Use surface and divider tokens. Keep tools in their existing groups and preserve the keyboard path to each command. Use existing symbol sizes and density settings, typically 16 pt artwork on a larger hit target. |
-| Agent connection | A connected state should identify the active document and backend. Working state should include a text label with any pink indicator. Existing MCP transport supplies the M1 foundation. Connection controls and activity review belong to M3. |
+| Agent connection | Keep **Agent** in the macOS toolbar in both workspaces. Add the client name when connected. The panel names the active drawing and distinguishes **Disconnected**, **Waiting for a client** and an attached client. A supported path move shows the object name and both positions with actions to select it and undo the move. |
 | Light and dark | The canvas surround follows the theme. An artboard and exported artwork take their colours from document data in either appearance. |
 
 ## Desktop workspaces

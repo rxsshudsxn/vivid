@@ -23,6 +23,15 @@ A release `vivid-cli` on `PATH` can lag the checkout. Prefer `cargo install --pa
 
 Build the macOS bundle with `cargo xtask bundle`. Its CLI is `dist/Vivid.app/Contents/MacOS/vivid-cli`. The [Codex connection instructions](vivid/milestones/M1_APPLICATION_IDENTITY.md#connect-codex) cover the desktop, the local token file, filesystem scopes and client registration. The resource catalogue retains the upstream `vectorcraft://` URI scheme.
 
+### Connect to an open macOS drawing
+
+1. Open the drawing and choose **Agent** in the toolbar. Choose a folder to grant the client read and write access, then choose **Enable local connection**.
+2. Choose **Copy Codex setup** and run the copied command to register the bundled CLI with Codex. It contains the current loopback port, the two file scopes and a path to the local credential file. Start a Codex session with that registration. **Waiting for a client** changes to **Codex connected** when the client initializes and reports its presence.
+3. Ask Codex to inspect the drawing, move a named vector path and show the change for review. The client calls `doc_inspect`, finds the path ID and passes the returned `reviewTarget` unchanged to `review_path_move` with `id`, `dx` and `dy`. If the drawing, revision or artboard changed, inspect again before proposing the move.
+4. The panel shows the path name and the top-left of its geometric bounds before and after the move, in document units. Choose **Select path** to locate it or **Undo move** to restore its position. A subsequent document edit disables the earlier review’s Undo button. Native Undo and Redo use the document’s normal history.
+
+**Stop sharing** disconnects this window. A new listener can have a different port. Copy its new setup command before reconnecting. The current instance retains its original folder scope. Start a new instance to share a different folder. The detailed review currently covers `review_path_move`. Other editing tools use their existing result and history behaviour.
+
 ## Confining file access
 
 ```sh

@@ -27,6 +27,7 @@
 //! how the window's frames reach the display (`presentation`).
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
+mod agent;
 mod automation_args;
 mod clipboard;
 #[cfg(feature = "wgpu")]
@@ -162,7 +163,8 @@ struct App {
     /// The interface language the Replace question of [`Self::file_panels`] is worded in.
     replace_lang: Option<vectorcraft_ui_egui::i18n::Lang>,
     /// Keeps the control server running while the app does.
-    _control_server: Option<Listening>,
+    control_server: Option<Listening>,
+    agent_start: Option<std::sync::mpsc::Receiver<Result<agent::Started, String>>>,
     /// Reported by wgpu when the window's graphics device is lost (a driver reset).
     graphics_loss: GraphicsLoss,
     /// The graphics device was lost and the unsaved changes are kept for Data Recovery.
@@ -744,6 +746,13 @@ fn main() -> std::process::ExitCode {
                         Ok((rx, listening)) => {
                             eprintln!("{notice}");
                             log::info!("control channel: {listening:?}");
+                            app.agent.endpoint = Some(listening.addr.to_string());
+                            if let (Some(file), Some(roots)) = (&control_options.token_file, &roots) {
+                                match agent::setup(listening.addr.port(), file, roots) {
+                                    Ok(command) => app.agent.setup = Some(command),
+                                    Err(e) => app.agent.error = Some(e),
+                                }
+                            }
                             control_server = Some(listening);
                             app = app.with_control(rx).with_automation_roots(roots.clone());
                             if let Some(roots) = &roots {
@@ -784,7 +793,8 @@ fn main() -> std::process::ExitCode {
                     files,
                     file_panels,
                     replace_lang: None,
-                    _control_server: control_server,
+                    control_server,
+                    agent_start: None,
                     graphics_loss,
                     graphics_lost: false,
                     frames: 0,

@@ -24,6 +24,7 @@ macro_rules! tl {
 }
 
 pub mod addons;
+pub mod agent;
 pub mod background;
 mod brand;
 pub mod canvas;
@@ -131,6 +132,7 @@ pub use services::{DownloadFn, ExistsFn, Inbox, ReadFn, SaveStreamFn, SaveWriteF
 pub use ui_fonts::ui_fonts;
 
 pub struct VectorcraftApp {
+    pub agent: agent::AgentPanel,
     pub session: Session,
     pub ui: UiState,
     pub views: Vec<View>,

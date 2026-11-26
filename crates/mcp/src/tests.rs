@@ -266,6 +266,7 @@ fn tool_schemas_are_valid() {
         "redo",
         "command_list",
         "command_run",
+        "review_path_move",
         "command_batch",
         "doc_inspect",
         "render_preview",
@@ -282,7 +283,7 @@ fn tool_schemas_are_valid() {
     ] {
         assert!(names.contains(want), "missing tool {want}");
     }
-    assert_eq!(tools.len(), 33, "parity docs and #6460 expect 33 MCP tools");
+    assert_eq!(tools.len(), 34, "the upstream catalogue plus Vivid’s live path review");
 }
 
 /// Headless `command_list` must expose engine commands that a stale release CLI used to omit (#6460).

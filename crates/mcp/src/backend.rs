@@ -15,6 +15,8 @@ pub trait Backend {
     fn has_ui(&self) -> bool;
     /// Short human description ("headless", "remote 127.0.0.1:17979").
     fn describe(&self) -> String;
+    /// An MCP client completed initialization. Headless sessions have no desktop presence.
+    fn client_started(&mut self, _name: &str) {}
 }
 
 /// The control token a running app was started with: `VIVID_CONTROL_TOKEN`, else the
@@ -42,6 +44,7 @@ pub struct Remote {
     token: String,
     client: Option<ControlClient>,
     expected_roots: Option<Value>,
+    presence: Option<std::sync::mpsc::Sender<()>>,
 }
 
 impl Remote {
@@ -51,7 +54,7 @@ impl Remote {
         let sock =
             addr.to_socket_addrs()?.next().ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, format!("cannot resolve {addr}")))?;
         let client = ControlClient::connect(sock, token).map_err(std::io::Error::other)?;
-        Ok(Self { addr: addr.to_string(), sock, token: token.to_string(), client: Some(client), expected_roots: None })
+        Ok(Self { addr: addr.to_string(), sock, token: token.to_string(), client: Some(client), expected_roots: None, presence: None })
     }
 
     /// Confirm the desktop enforces exactly the CLI's scope, including after reconnecting.
@@ -107,6 +110,47 @@ impl Backend for Remote {
                 "Vivid app at {addr}: `{method}` cancelled; the app may still finish what it was asked, which can't be stopped from here"
             )),
             Err(e) => Err(format!("Vivid app at {addr}: `{method}` failed: {e}; operation may have completed; inspect state before retrying")),
+        }
+    }
+
+    fn client_started(&mut self, name: &str) {
+        let Some(roots) = self.expected_roots.clone() else { return };
+        if self.presence.is_some() {
+            return;
+        }
+        let (stop, stopped) = std::sync::mpsc::channel();
+        let (sock, token) = (self.sock, self.token.clone());
+        let codex = name.to_ascii_lowercase().contains("codex");
+        // Presence is independent of tool throughput. Abruptly lost clients expire in the window.
+        if std::thread::Builder::new()
+            .name("MCP desktop presence".into())
+            .spawn(move || {
+                use std::sync::mpsc::RecvTimeoutError;
+                let mut client = None;
+                let mut online = true;
+                loop {
+                    if client.is_none() && online {
+                        client = ControlClient::connect(sock, &token).ok().filter(|c| c.is_usable());
+                        if let Some(c) = &mut client
+                            && c.call("automation.matchesRoots", roots.clone()).ok() != Some(Value::Bool(true))
+                        {
+                            client = None;
+                        }
+                    }
+                    if let Some(c) = &mut client
+                        && c.call("agent.presence", serde_json::json!({"pid":std::process::id(),"online":online,"codex":codex})).is_err()
+                    {
+                        client = None;
+                    }
+                    if !online {
+                        break;
+                    }
+                    online = matches!(stopped.recv_timeout(std::time::Duration::from_secs(4)), Err(RecvTimeoutError::Timeout));
+                }
+            })
+            .is_ok()
+        {
+            self.presence = Some(stop);
         }
     }
 

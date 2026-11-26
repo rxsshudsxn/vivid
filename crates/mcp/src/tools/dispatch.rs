@@ -107,6 +107,10 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
             }
             j(filter_commands(all, &filters))
         }
+        "review_path_move" => {
+            need_ui(b, name)?;
+            j(b.call("agent.movePath", Value::Object(a.clone()))?)
+        }
         "command_batch" => command_batch(b, a),
         "render_preview" => render_preview(b, a),
         "ui_screenshot" => {

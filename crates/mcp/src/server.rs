@@ -91,6 +91,7 @@ vectorcraft://swatch/{name} read one thing at a time instead of the whole docume
 pub struct Server {
     backend: Box<dyn Backend>,
     initialized: bool,
+    client_name: String,
     /// Whether the client speaks the `2026-07-28` revision. Shared with the reader thread, which
     /// answers some requests itself while the engine is busy.
     modern: Arc<AtomicBool>,
@@ -225,7 +226,14 @@ fn write_reply(output: &mut impl Write, line: &str) -> std::io::Result<()> {
 
 impl Server {
     pub fn new(backend: Box<dyn Backend>) -> Self {
-        Self { backend, initialized: false, modern: Arc::new(AtomicBool::new(false)), logging: false, busy_after: DEFAULT_BUSY_AFTER }
+        Self {
+            backend,
+            initialized: false,
+            client_name: String::new(),
+            modern: Arc::new(AtomicBool::new(false)),
+            logging: false,
+            busy_after: DEFAULT_BUSY_AFTER,
+        }
     }
 
     /// How long a call runs before [`Server::serve`] turns away a request that would have to wait
@@ -402,7 +410,10 @@ impl Server {
 
     fn notification(&mut self, method: &str, _params: &Value) {
         match method {
-            "notifications/initialized" => self.initialized = true,
+            "notifications/initialized" => {
+                self.initialized = true;
+                self.backend.client_started(&self.client_name);
+            }
             "notifications/cancelled" | "notifications/progress" | "notifications/roots/list_changed" => {}
             other => log::debug!("ignoring notification {other}"),
         }
@@ -414,6 +425,7 @@ impl Server {
         }
         match method {
             "initialize" => {
+                self.client_name = params["clientInfo"]["name"].as_str().unwrap_or("").chars().take(96).collect();
                 let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSION);
                 let version = if SUPPORTED_VERSIONS.contains(&asked) { asked } else { PROTOCOL_VERSION };
                 self.modern.store(version == MODERN_VERSION, Ordering::Relaxed);

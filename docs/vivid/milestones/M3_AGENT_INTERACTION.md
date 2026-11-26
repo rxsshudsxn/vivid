@@ -21,3 +21,50 @@ Started 26 November 2026 on `codex/vivid-m3-agent-interaction` from approved M2 
 | 7 | Verify the packaged macOS app. | Use real Codex and scoped local artwork to exercise connection, inspection, edit, review, reversal and disconnect. Repeat the headless regression. Verify keyboard focus and accessible names in both workspaces, capture light/dark windows with their accessibility trees, run applicable gates and record inherited failures separately. |
 
 The first review target is a completed document edit. Privileged actions that require consent retain their separate approval flow. Connection details and review open on demand. The permanent canvas layout stays available for drawing. Production tools and new document schema work remain in their respective milestones.
+
+## First desktop review
+
+The macOS **Agent** control shares the current window. A person chooses the artwork folder and enables an authenticated loopback listener. Setup runs on a worker thread. The copied registration command specifies the bundled CLI, the credential file and matching read and write scopes. MCP presence starts after client initialization and scope verification. A disconnected client expires from the display within 15 seconds of its last heartbeat while the window is processing events.
+
+The first supported review action moves one named native path. The live inspector returns a target that identifies the running instance, document, revision and artboard. The move checks that target, the path ID and editability before running the registered `object.transform` command. The result records the path name and the two positions. **Select path** uses `select.set`. **Undo move** uses `edit.undo` and checks the active document, latest history step and document snapshot first. Review state belongs to the open window. The saved drawing uses its existing schema.
+
+### Reproduce the drawing
+
+From the repository root on macOS, build the application and create a disposable copy of Vivid’s public studio proof. ID 9 in this fixture is the diagonal pink stripe. The small pink dot has its own ID.
+
+```sh
+cargo xtask bundle
+mkdir -p target/m3-review/artwork target/m3-review/profile
+dist/Vivid.app/Contents/MacOS/vivid-cli run --in docs/vivid/media/studio-proof.svg \
+  --cmd object.setProps --params '{"ids":[9],"name":"Signal stripe"}' \
+  --export 'target/m3-review/artwork/Studio proof.vivid'
+VIVID_CONFIG_DIR="$PWD/target/m3-review/profile" dist/Vivid.app/Contents/MacOS/Vivid \
+  --new-instance "$PWD/target/m3-review/artwork/Studio proof.vivid"
+```
+
+Choose **Agent**, enable the connection for the artwork folder and register Codex using **Copy Codex setup**. In a Codex session using the live server, ask “Inspect this drawing. Move the path named Signal stripe 16 units right, keep its vertical position, and show the move for review.” The inspector provides the current target. Reusing an earlier target after an edit produces a stale-target error. The native review should show `(441, 82) → (457, 82)`. Select the path, choose **Undo move** and use Edit → Redo to repeat it. [MCP setup and tool contract](../../mcp.md)
+
+### Regression checks
+
+Verification targeted Apple silicon macOS 27.0.1 (26A434) and Codex CLI 0.167.1. The following checks used the locked workspace and the existing milestone build caches.
+
+| Check | Result |
+| --- | --- |
+| MCP library tests, run from `crates/mcp` with local socket access | 185 passed. |
+| UI library tests matching `agent::`, `workspaces::` and `tests::nativemenu::` | 24 passed. Coverage includes stale targets, a different active document, an independently selected rectangle, one-step undo/redo, protection after a later edit and the centred workspace switch. |
+| UI library tests matching `chrome::tests::` and `panel_docking::tests::` | 74 passed and one inherited failure. The unchanged `the_app_bar_gives_up_its_right_hand_controls_in_order` assertion also failed in M0, M1 and M2. [M2 test record](M2_INTERFACE_REDESIGN.md) |
+| `cargo fmt --all -- --check`, `cargo xtask assets`, `cargo xtask brands`, `cargo xtask layers` | Passed. The layer check covered 30 crates. |
+| `cargo clippy --locked -p vectorcraft -p vectorcraft-ui-egui -p vectorcraft-mcp --all-targets` | Completed. All warning messages and their source files also appeared in the M2 or M1 logs. |
+
+### Packaged application results
+
+- The locked release build produced `dist/Vivid.app` and its CLI. The bundle property list passed `plutil -lint`. A fresh macOS instance opened the disposable drawing without a control-port startup flag. The Agent setup chose its folder and started sharing in that same window. A waiting listener and a connected Codex client produced different labels.
+- Codex app-server initialized an ephemeral session and called the tools through the bundled MCP process. The live inspector found the named path. The first move changed its top-left point from (441, 82) to (457, 82). Repeating the request with the old inspection failed and left the point at (457, 82). **Select path** selected ID 9. Clicking **Undo move** restored (441, 82). Native Redo restored (457, 82), and Undo restored the original position again.
+- Switching through Output and Design retained the same drawing and path position. A fresh inspection and move left the edit available for review. After the temporary client disconnected, the window showed **Waiting for a client**. Stopping sharing left the review visible and the temporary credential file was removed. Both review buttons accepted macOS accessibility focus.
+- The packaged headless server initialized as `vivid-mcp`, created a path and undid it in the same document. It returned an error for the desktop-only review tool. The UI command catalogue matched its engine-facing mirror in `cargo xtask ui-commands --check`.
+
+These 2880 × 1800 window captures use the same drawing at the same zoom. Their native accessibility trees identified the active drawing and the connected client. Both review captures exposed the path name, numeric positions, **Select path** and **Undo move**. The local setup capture contains the chosen folder path and stays outside Git. [Before the move](../media/m3-before-move.png) · [Review in light appearance](../media/m3-path-review.png) · [Review in dark appearance](../media/m3-path-review-dark.png)
+
+### Open M3 work
+
+The desktop review covers the named path move. General request activity, progress and cancellation, interrupted-work recovery and the inherited plug-in approval cases still need qualification. The full workspace suite and private import corpus were outside this focused run. M3 is open for operator review.

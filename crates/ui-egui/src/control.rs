@@ -153,6 +153,7 @@ pub fn inspect(app: &VectorcraftApp, ctx: &egui::Context) -> Value {
     let mut dialogs = app.dialogs().map_or_else(|| json!([]), |dialogs| dialogs.with(|host| craft::automation::dialogs::inspect(host)));
     crate::dialogs::javascript_files::show_selected(app, &mut dialogs);
     json!({
+        "agentConnection": crate::agent::connection(app),
         "scriptRunning": app.session.script_running(),
         "scriptReport": app.session.shown_script_report(),
         "tool": app.session.tool_id(),
@@ -1386,7 +1387,14 @@ fn dispatch(app: &mut VectorcraftApp, ctx: &egui::Context, method: &str, p: &Val
             wrap(app.run(id, params))
         }
         "engine.commands" => ok(all_commands(app)),
-        "document.inspect" => wrap(app.run("document.inspect", p.clone())),
+        "agent.presence" => wrap(crate::agent::presence(app, p)),
+        "agent.movePath" => wrap(crate::agent::move_path(app, p)),
+        "document.inspect" => wrap(app.run("document.inspect", p.clone()).map(|mut result| {
+            if let Some(doc) = result.as_object_mut() {
+                doc.insert("reviewTarget".into(), crate::agent::target(app));
+            }
+            result
+        })),
         "ui.inspect" => ok(inspect(app, ctx)),
         "ui.docking" => ok(crate::panel_docking::inspect(app, ctx)),
         // A request that stops with a panic quoting the status text, after clearing the Color Guide's

@@ -173,6 +173,7 @@ impl VectorcraftApp {
             last_pathfinder: None,
             character_focus: None,
             run_count: 0,
+            agent: Default::default(),
             channel: None,
             deferred_control: None,
             control_rotate_press: None,
@@ -270,6 +271,30 @@ impl VectorcraftApp {
     /// keyboard works as usual.
     pub fn with_automation_roots(mut self, roots: Option<Arc<AutomationRoots>>) -> Self {
         let Some(roots) = roots else { return self };
+        self.install_automation_roots(roots);
+        self
+    }
+
+    /// Start a scoped agent listener in this open window.
+    pub fn enable_agent(&mut self, rx: Receiver<ControlRequest>, roots: Arc<AutomationRoots>) {
+        if self.automation_roots.is_none() {
+            self.install_automation_roots(roots);
+        }
+        self.channel = Some(ControlChannel::new(rx));
+    }
+
+    pub fn agent_roots(&self) -> Option<&AutomationRoots> {
+        self.automation_roots.as_deref()
+    }
+
+    pub fn stop_agent(&mut self, ctx: &egui::Context) {
+        self.channel = None;
+        self.deferred_control = None;
+        WindowHost::of(ctx).end_injection();
+        self.agent.clear_connection();
+    }
+
+    fn install_automation_roots(&mut self, roots: Arc<AutomationRoots>) {
         self.automation_roots = Some(roots);
         let s = &mut self.services;
         if let Some(read) = s.read.take() {
@@ -295,7 +320,6 @@ impl VectorcraftApp {
                 *service = Some(Box::new(move |p: &str| file_access::check_read(p).and_then(|()| open(p))));
             }
         }
-        self
     }
 
     /// The folders this pass may read and write: the automation roots while the pass carries
@@ -622,6 +646,7 @@ impl VectorcraftApp {
         panel_docking::close_overlays_for_modal(self, &ctx);
         dialogs::host::pump(self, &ctx);
         prefs_dialog::show(self, ui);
+        crate::agent::show(self, &ctx);
         crate::shortcut_editor::show(self, ui);
         credits::open_taken_link(self);
         palette::show(self, ui);
