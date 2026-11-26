@@ -1,4 +1,5 @@
 //! Local MCP presence and the most recent reviewable path move in this window.
+pub(crate) mod activity;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Weak};
@@ -30,6 +31,8 @@ pub struct AgentPanel {
     folder: String,
     peers: BTreeMap<u32, (Instant, bool)>,
     review: Option<MoveReview>,
+    activity: activity::Activity,
+    pub(crate) executing_activity: Option<u64>,
 }
 
 impl AgentPanel {
@@ -67,8 +70,12 @@ pub(crate) fn presence(app: &mut VectorcraftApp, params: &Value) -> Result<Value
     app.agent.peers.retain(|_, (last, _)| now.duration_since(*last) < Duration::from_secs(15));
     if params["online"] == false {
         app.agent.peers.remove(&id);
+        activity::disconnected(app, id);
     } else if app.agent.peers.len() < 32 || app.agent.peers.contains_key(&id) {
         app.agent.peers.insert(id, (now, params["codex"] == true));
+        if let Some(active) = params["active"].as_u64() {
+            activity::reconcile(app, id, active, now);
+        }
     }
     Ok(Value::Null)
 }
@@ -142,6 +149,8 @@ pub(crate) fn button(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
         "MCP client connected" => tl!("Agent · MCP"),
         _ => tl!("Agent"),
     };
+    let label =
+        app.agent.activity.toolbar(ui.ctx()).map(|working| format!("{} · {}", tl!("Agent"), tl!(working))).unwrap_or_else(|| label.to_string());
     if Button::new(label).variant(Variant::GHOST).tooltip(tl!(status)).show(ui).clicks > 0 {
         app.agent.open = !app.agent.open;
         if app.agent.open
@@ -202,6 +211,7 @@ pub(crate) fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
             if let Some(error) = &app.agent.error {
                 ui.label(error);
             }
+            activity::show(&mut app.agent, ui, personal);
             if let Some(review) = &app.agent.review {
                 ui.separator();
                 ui.strong(tl!("Path move"));

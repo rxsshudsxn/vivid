@@ -32,6 +32,14 @@ Build the macOS bundle with `cargo xtask bundle`. Its CLI is `dist/Vivid.app/Con
 
 **Stop sharing** disconnects this window. A new listener can have a different port. Copy its new setup command before reconnecting. The current instance retains its original folder scope. Start a new instance to share a different folder. The detailed review currently covers `review_path_move`. Other editing tools use their existing result and history behaviour.
 
+### Activity, interruptions and undo
+
+The Agent panel shows the tool or registered command, the drawing active when the request started and its status. A request handed to a background job or a human dialog shows **Submitted to Vivid**. Its native progress window or dialog carries the subsequent result. These receipts belong to the current window. Live `ui_inspect` includes them in `agentActivity`.
+
+For `command_batch`, the panel counts processed steps. **Stop after current step** prevents the next step from starting. The tool returns the completed and failed counts, individual results and an `interruption` message. The steps already applied stay in the drawing. With `atomic: true`, their undo group closes, including when the client disappears. The existing per-document grouping rules apply. An MCP cancellation notification stops the caller’s wait and can arrive during a command the desktop still executes.
+
+**Outcome unknown** asks the person or a reconnected client to inspect the artwork and its history. Compare the relevant object IDs and geometry before retrying a change. **Mark reviewed** dismisses that record. A fresh inspection supplies a new target for a reviewable edit after reopening or recovering a document.
+
 ## Confining file access
 
 ```sh

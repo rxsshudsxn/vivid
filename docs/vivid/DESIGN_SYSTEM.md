@@ -24,6 +24,8 @@ Use a deeper pink for small active controls on Paper. Use Charcoal for primary t
 
 ## Desktop workspaces
 
+Agent activity uses a text label in the toolbar and a list in the Agent panel. Each entry keeps the drawing name from the start of the request. Batch progress counts finished steps. A stop request stays visible until Vivid receives the result. An uncertain outcome stays available for inspection and acknowledgement. The native accessibility status region announces changes to the newest request.
+
 The macOS title bar centres **Design** and **Output** as a group, with Home on the left and command search on the right. The two segments form one keyboard stop. Use the arrow keys to move focus and Return or Space to choose. In either Vivid workspace, command search stays in the title bar. Window → Workspace also lists inherited presets and user layouts.
 
 Design starts with the compact drawing rail and a single 240 pt inspector with Properties and Layers tabs. Output gives its 310 pt inspector to Artboards, Separations Preview and Production Preflight. The default Output layout gives the drawing rail’s space back to the canvas. Users can reopen panels from Window, rearrange them and return to the arrangement they left in each workspace.

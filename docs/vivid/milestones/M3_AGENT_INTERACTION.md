@@ -65,6 +65,57 @@ Verification targeted Apple silicon macOS 27.0.1 (26A434) and Codex CLI 0.167.1.
 
 These 2880 × 1800 window captures use the same drawing at the same zoom. Their native accessibility trees identified the active drawing and the connected client. Both review captures exposed the path name, numeric positions, **Select path** and **Undo move**. The local setup capture contains the chosen folder path and stays outside Git. [Before the move](../media/m3-before-move.png) · [Review in light appearance](../media/m3-path-review.png) · [Review in dark appearance](../media/m3-path-review-dark.png)
 
-### Open M3 work
+### First review boundary
 
-The desktop review covers the named path move. General request activity, progress and cancellation, interrupted-work recovery and the inherited plug-in approval cases still need qualification. The full workspace suite and private import corpus were outside this focused run. M3 is open for operator review.
+Commit `dc3ba4a9cb` delivered the named path review. The remaining M3 work at that point covered request activity, cancellation, interrupted-work recovery and plug-in approval. The checks below build on that first review.
+
+## Activity and interrupted-work qualification
+
+The second M3 change adds a bounded, in-memory request list to the Agent panel. It records the operation and the drawing active at admission. Each window assigns its own receipt IDs. Completion follows the tool result. A native job or a pending dialog has a separate submitted state. A stopped batch reports the number of steps processed, and keeps the results already applied. An interrupted request with no confirmed result stays visible until reviewed. Normal setup and recovery do not add fields to the native document.
+
+An atomic batch records the generation of the undo group it opened. A missing client, stopping sharing or a separate edit closes that group while preserving completed work. A stale close cannot end a newer group. A reviewed single-path move retains its original document and history checks. The Agent panel uses the same controls in Design and Output.
+
+### Reproduce the interruption checks
+
+1. Launch the disposable studio proof above. Confirm the Agent panel names the drawing and the connected client. With a second clean document active, submit the earlier path target, then return to the original drawing and inspect its geometry.
+2. In Output, request an atomic `command_batch` of 256 translations of the stripe by one unit right. Use the registered `object.transform` with `ids: [9]` and `matrix: [1, 0, 0, 1, 1, 0]` for each step. Choose **Stop after current step** during the run. If the panel reports *n* processed steps and the result reports no failed step, the new left edge should be 441 + *n*. Native Undo should restore 441 and Redo should restore the new coordinate.
+3. Repeat from the original position with a separate disposable live MCP process. End that process during the batch. Allow its heartbeat to expire. Reconnect, inspect the stripe and test Undo and Redo. Check the recorded geometry before choosing **Mark reviewed**.
+4. With only a disposable drawing in the test window, choose a recovery folder inside that run’s artwork directory. Run `file.recovery.save` and verify the copy exists. End that test instance, relaunch Vivid with its isolated preferences and recover the copy. Compare the geometry with the last live inspection and check that the source file’s checksum still matches.
+
+### Regression results for the remaining M3 work
+
+| Check on Apple silicon macOS | Observed result |
+| --- | --- |
+| Full `cargo test --locked --lib -p vectorcraft-mcp` with localhost access | 186 passed. A new test runs two of four rectangle commands, stops, inspects both new objects and undoes both with one native history step. |
+| Targeted engine and UI library tests | 73 engine and 53 UI tests passed. Coverage includes recovery, undo groups, workspace continuity, stale path targets, plug-in consent and a separate edit beginning while a batch owns an undo group. Two MCP cases in the filtered run are included in the 186 above. The format filter matched no tests. |
+| Repository checks | Formatting, asset attribution (398 files), brand strings, dependency layers (30 crates), the UI command catalogue and Git whitespace checks passed. |
+| Chrome and panel docking UI tests | 74 passed. The inherited toolbar search-width assertion failed again at the same line as M2. |
+| Four previously failing human-consent tests | All four reproduced on the first M3 snapshot. A missing macOS Command-key glyph interrupted the first dialog frame. Supplying the already bundled full Inter face let the original permission, replacement, repeated-question and heavy-filter assertions pass. The automation refusal regression also passed. |
+| Clippy for `vectorcraft`, `vectorcraft-engine`, `vectorcraft-mcp` and `vectorcraft-ui-egui` with `--all-targets` | Completed. Of 43 distinct warning-message/source-file pairs, 42 also appeared in earlier milestone logs. The additional pair concerns the Boolean expression in `crates/engine/tests/command_sweep.rs`, a file identical to the upstream fork point. The strict upstream Clippy failures recorded at M0 remain a separate baseline. |
+
+To repeat the targeted checks, add `--lib` and the following filters to the Cargo test invocation for the engine, UI and MCP crates. The run used two test threads.
+
+```sh
+RUST_TEST_THREADS=2 cargo test --locked --lib -p vectorcraft-engine -p vectorcraft-ui-egui -p vectorcraft-mcp -- \
+  agent:: recovery:: undo_group installing_a_plugin installing_a_heavy_filter \
+  the_install_approval injected_keys_and_pointer_input_cannot_approve_a_plugin_install \
+  workspaces:: tests::nativemenu:: stopping_an_atomic_batch
+```
+
+### Packaged desktop and recovery results, 26–27 November 2026
+
+The locked Cargo release build produced `dist/Vivid.app` and its bundled CLI. The bundle plist passed `plutil -lint`. All live cases below used disposable copies of the public studio proof in isolated profiles, matching filesystem scopes and temporary credentials. The Codex app-server attached to the packaged MCP process. A second MCP process allowed interruption without losing the independent observer.
+
+| Case | Observed in the packaged app |
+| --- | --- |
+| Connection and drawing identity | A client with different roots was refused. Codex inspected the named stripe. After opening a second drawing, the earlier edit target was refused and the activity showed **Request failed**. Closing the second drawing returned to the original at x = 441. |
+| Named path review | Codex moved **Signal stripe** from (441, 82) to (457, 82). Native Undo returned x to 441 and Redo restored 457. |
+| Separate edit during a live Output batch | A 256-step batch moved the stripe 16 units before a separate rectangle command took over. Vivid reported **Stopped between steps**. The batch returned 16 successful translations and one refused step. One Undo removed only the rectangle and kept x = 457. The next Undo returned x to 441. Redo moved the stripe back to 457. |
+| Human consent | An ordinary plug-in asking for read permission returned a pending human-consent dialog. The activity showed **Submitted to Vivid**. Cancelling dismissed the request. The four original UI tests separately exercised human approval. |
+| Interrupted client in Design | During a second batch the editing client exited without a final reply. Its receipt changed to **Outcome unknown**. A newly connected client inspected the same document UID and the committed geometry. Two distinct runs retained 11 and 15 moves respectively. A single Undo and Redo reproduced the starting and interrupted positions in each run. |
+| Recovery after terminating the disposable app | The native recovery store contained one copy. A fresh app process restored it as a modified drawing at x = 452 in the first run and x = 456 in the second. The new window had a new review identity and empty session activity. The SHA-256 of each original saved drawing stayed unchanged. |
+| Bundled headless MCP | Initialized as `vivid-mcp`, created a path and undid it. The original object count and document UID matched. The desktop-only review request returned its documented error. |
+
+**Open desktop acceptance.** The final foreground run reached a locked macOS session. The app launched, but the OS did not expose a foreground review window for pointer and keyboard input. The new **Stop after current step** and **Mark reviewed** controls still need a physical-input, accessibility-focus and visual pass in Output and Design. The earlier path-review screenshots above document the first M3 build. No final activity screenshots were captured in the locked session. To finish this check, use the interruption procedure above on an unlocked desktop and pair each new screenshot with its native accessibility tree.
+
+The full workspace suite and private Illustrator corpus were outside this agent-workflow run. Operator milestone acceptance remains open.

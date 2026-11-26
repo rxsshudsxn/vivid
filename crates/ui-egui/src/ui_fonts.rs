@@ -11,6 +11,14 @@ use craft::ui::fonts::{Family, I18nScripts, SEMIBOLD, UiFonts};
 pub fn ui_fonts() -> UiFonts<'static> {
     let fonts =
         UiFonts::new(&I18nScripts).craft_faces(vectorcraft_text::CRAFT_FONTS).family(Family::monospace()).family(Family::named(SEMIBOLD).weight(600));
+    // The shared subset omits macOS keyboard symbols. Dialogs must render on the
+    // first frame, before an on-demand system face has been discovered.
+    #[cfg(all(target_os = "macos", feature = "interface-fonts"))]
+    let fonts = fonts.app_face(
+        "Vivid Inter",
+        egui::FontData::from_static(include_bytes!("../../../assets/fonts/Inter-Regular.ttf")),
+        &[craft::ui::fonts::FontRef::proportional()],
+    );
     #[cfg(not(target_arch = "wasm32"))]
     {
         fonts.on_demand(Arc::new(craft::ui::fonts::SystemCandidates))

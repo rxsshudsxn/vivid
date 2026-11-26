@@ -674,6 +674,7 @@ fn undo_group_begin(s: &mut Session, p: &Value) -> Result<Value> {
         Some(Value::String(l)) if !l.trim().is_empty() && l.chars().count() <= 200 => Some(l.trim().to_string()),
         Some(_) => return Err(bad(C, "`label` must be a non-empty name of at most 200 characters")),
     };
+    s.explicit_group_generation = s.explicit_group_generation.wrapping_add(1);
     s.explicit_undo_group = Some(label.clone());
     s.begin_named_undo_group(label);
     ok()

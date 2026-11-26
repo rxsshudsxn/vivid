@@ -667,6 +667,9 @@ pub fn dispatch(app: &mut VectorcraftApp, ev: &PointerEvent, view: ViewInfo) {
     if ev.kind == PointerKind::Down && app.session.lent_tool_id(&ev.mods).is_none() {
         crate::shortcuts::note_tool_use(app);
     }
+    if ev.kind == PointerKind::Down {
+        crate::agent::activity::yield_group(app);
+    }
     let r = app.session.pointer(ev, view);
     sync_artboard(app);
     if ev.kind == PointerKind::Down {

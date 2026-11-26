@@ -154,6 +154,7 @@ pub fn inspect(app: &VectorcraftApp, ctx: &egui::Context) -> Value {
     crate::dialogs::javascript_files::show_selected(app, &mut dialogs);
     json!({
         "agentConnection": crate::agent::connection(app),
+        "agentActivity": crate::agent::activity::inspect(&app.agent),
         "scriptRunning": app.session.script_running(),
         "scriptReport": app.session.shown_script_report(),
         "tool": app.session.tool_id(),
@@ -1375,7 +1376,16 @@ fn collect_library_params(v: &Value, ids: &mut std::collections::BTreeSet<String
 fn dispatch(app: &mut VectorcraftApp, ctx: &egui::Context, method: &str, p: &Value) -> Reply {
     let s = |k: &str| p.get(k).and_then(Value::as_str);
     match method {
-        "automation.matchesRoots" => ok(json!(app.automation_roots.as_ref().is_some_and(|roots| json!(roots.directories()) == *p))),
+        "automation.matchesRoots" => {
+            const MISMATCH: &str = "The client's file access differs from this window. Copy the Codex setup for this connection.";
+            let matched = app.automation_roots.as_ref().is_some_and(|roots| json!(roots.directories()) == *p);
+            if !matched {
+                app.agent.error = Some(MISMATCH.into());
+            } else if app.agent.error.as_deref() == Some(MISMATCH) {
+                app.agent.error = None;
+            }
+            ok(json!(matched))
+        }
         "engine.execute" | "ui.menu.invoke" | "command" => {
             let Some(id) = s("command").or(s("id")) else { return err("missing `command`") };
             let params = p.get("params").cloned().unwrap_or(json!({}));
@@ -1384,9 +1394,17 @@ fn dispatch(app: &mut VectorcraftApp, ctx: &egui::Context, method: &str, p: &Val
             if let Err(e) = crate::menus::check_params(&app.session, id, &params) {
                 return err(e);
             }
+            if let Some(request) = p.get("agentActivity")
+                && matches!(id, "edit.undoGroup.begin" | "edit.undoGroup.end")
+            {
+                return wrap(crate::agent::activity::group_command(app, request, id, params));
+            }
             wrap(app.run(id, params))
         }
         "engine.commands" => ok(all_commands(app)),
+        "agent.activity.begin" => wrap(crate::agent::activity::begin(app, p)),
+        "agent.activity.progress" => wrap(crate::agent::activity::progress(app, p)),
+        "agent.activity.end" => wrap(crate::agent::activity::end(app, p)),
         "agent.presence" => wrap(crate::agent::presence(app, p)),
         "agent.movePath" => wrap(crate::agent::move_path(app, p)),
         "document.inspect" => wrap(app.run("document.inspect", p.clone()).map(|mut result| {

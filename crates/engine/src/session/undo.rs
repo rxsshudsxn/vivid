@@ -1,6 +1,11 @@
 use super::{Arc, BatchSteps, Document, Session, UndoGroup, UndoScope, Value, cmd, deselect_hidden};
 
 impl Session {
+    /// Identifies an explicitly opened group so an interrupted client closes only its own edits.
+    pub fn explicit_group_generation(&self) -> Option<u64> {
+        self.explicit_undo_group.as_ref().map(|_| self.explicit_group_generation)
+    }
+
     // ---------- undo groups (scrubbed numeric fields) ----------
 
     /// Open an undo group in the active document: until [`Session::end_undo_group`], the edits
