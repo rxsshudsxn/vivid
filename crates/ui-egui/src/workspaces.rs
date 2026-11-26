@@ -339,7 +339,14 @@ pub(crate) fn mode_switch(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
     use craft::ui::contract::{Bind, Entry, Show as _};
     let entries = [Entry::new(DESIGN, tl!("Design")), Entry::new(OUTPUT, tl!("Output"))];
     let current = MODES.iter().find(|(id, _)| *id == app.ui.workspaces.set.current).map_or(Mixed::Mixed, |(id, _)| Mixed::Same(*id));
-    let response = Segmented::new(tl!("Workspace"), Bind::given(current), &entries).show(ui);
+    let mut switch = Segmented::new(tl!("Workspace"), Bind::given(current), &entries);
+    let size = switch.measure_in(ui, craft::behavior::Proposal::Ideal);
+    let gap = ui.available_rect_before_wrap();
+    let (_, slot) = ui.allocate_space(size);
+    // Centre against the whole window, even when the two ends of the bar have different widths.
+    // Keep the natural control width and move into the free gap on a narrow window.
+    let left = (ui.ctx().content_rect().center().x - size.x / 2.0).clamp(gap.left(), (gap.right() - size.x).max(gap.left()));
+    let response = switch.show_at(ui, egui::Rect::from_min_size(egui::pos2(left, slot.top()), size));
     if let Some(id) = response.value() {
         crate::menus::invoke(app, "window.workspace", json!({"name": id}));
     }

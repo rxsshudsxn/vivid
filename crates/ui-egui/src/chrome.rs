@@ -12,7 +12,7 @@ use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::windows::WindowHost;
-use craft::ui::shell::{Frame, Title, TitleBar};
+use craft::ui::shell::{Frame, TitleBar};
 use craft::ui::style::{SurfaceKind, Variant};
 use egui::Ui;
 use serde_json::json;
@@ -184,21 +184,13 @@ fn trailing(ui: &mut Ui, app: &mut VectorcraftApp) {
     }
 }
 
-/// The application bar, the body of the shell's title bar: brand mark, Home and menus, then Discord,
-/// tutorials, Arrange Documents, search and the workspace switcher at the end. The title bar draws
-/// the caption buttons and drags the window; it shows the title only while the menus are in the macOS
-/// menu bar, where the bar has the room the menus leave.
+/// The shell reserves the caption controls and drag band. The macOS menu bar leaves the
+/// middle of the toolbar available for the workspace switch.
 pub fn app_bar(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut VectorcraftApp) {
-    let titled = app.services.native_menu.is_some();
     let app = RefCell::new(app);
-    // Both closures need the app; the bar runs them one after the other.
     let start = |ui: &mut Ui, _: &mut BodyCx<'_>| leading(ui, &mut app.borrow_mut());
     let end = |ui: &mut Ui, _: &mut BodyCx<'_>| trailing(ui, &mut app.borrow_mut());
-    let _ = if titled {
-        TitleBar::new().surface(SurfaceKind::Background).show_titled(ui, Title::new(tl!("Vivid")), start, end)
-    } else {
-        TitleBar::new().surface(SurfaceKind::Background).show_fitted(ui, start, end)
-    };
+    TitleBar::new().surface(SurfaceKind::Background).show_fitted(ui, start, end);
 }
 
 /// The OS window title: the active document's name suffixed with the app name (a `*` prefix

@@ -8,7 +8,7 @@ The approved scope was to give drawing more space, put the existing output tools
 
 - **Design** opens on a fresh desktop profile. A compact drawing rail sits on the left. Properties and Layers share one inspector on the right. Command search stays in the title bar. Window provides access to additional panels, including Appearance. Existing profiles resume their previous workspace and can select Design from the title bar.
 - **Output** shows rulers and a single inspector. Artboards sits above the Separations and Preflight tabs. The Artboards group starts at 176 pt so ink plates and proof controls remain visible. Resizing and rearranging use the existing dock. The same drawing remains editable.
-- **Switching** uses the existing `window.workspace` command. The two controls form a radio group next to Home. With the group focused, Left and Right move keyboard focus and Return or Space chooses. Window → Workspace also exposes the modes, inherited presets and saved layouts. If an older user layout already has the name Design or Output, it retains its name and command target. Automation can address the built-ins by the stable IDs `vivid:design` and `vivid:output`.
+- **Switching** uses the existing `window.workspace` command. The two controls form a radio group centred in the macOS toolbar. With the group focused, Left and Right move keyboard focus and Return or Space chooses. Window → Workspace also exposes the modes, inherited presets and saved layouts. If an older user layout already has the name Design or Output, it retains its name and command target. Automation can address the built-ins by the stable IDs `vivid:design` and `vivid:output`.
 
 The changes are in the [application bar](../../../crates/ui-egui/src/chrome.rs), [workspace definitions and tests](../../../crates/ui-egui/src/workspaces.rs), [panel docking](../../../crates/ui-egui/src/panel_docking.rs) and desktop preferences. Both modes use the existing Rust renderer, document, commands and undo stack. Output uses the existing [separations](../../../crates/ui-egui/src/panels/separations.rs) and [preflight](../../../crates/ui-egui/src/panels/preflight.rs) panels. The [design system](../DESIGN_SYSTEM.md) records the two layouts.
 
@@ -23,7 +23,7 @@ dist/Vivid.app/Contents/MacOS/vivid-cli convert docs/vivid/media/studio-proof.sv
 VIVID_CONFIG_DIR="$PWD/target/m2-review/profile" dist/Vivid.app/Contents/MacOS/Vivid --new-instance "$PWD/target/m2-review/Studio.vivid"
 ```
 
-Choose **Design** or **Output** beside Home and fit the artboard in each. The four captures below are actual 2880 × 1800 macOS windows on the same synthetic document.
+Choose **Design** or **Output** in the centre of the toolbar and fit the artboard in each. The four captures below show the revised toolbar in actual 2880 × 1800 macOS windows on the same synthetic document.
 
 | Appearance | Design | Output |
 | --- | --- | --- |
@@ -55,3 +55,7 @@ cargo test --locked -p vectorcraft-ui-egui --lib -- workspaces:: layout_migratio
 - The failing case, `chrome::tests::the_app_bar_gives_up_its_right_hand_controls_in_order`, already failed in [M0](M0_TEST_RESULTS.md) and [M1](M1_APPLICATION_IDENTITY.md). Its assertion remains enabled. Clippy completed for the changed desktop/UI targets with existing warnings. No diagnostic pointed to a changed line. Verification was scoped to the macOS workspace change. The full cross-platform CI suite and private import corpus were outside this run.
 - In a separate screenshot pass, one redundant remote click timed out after both dark windows were captured. The complete live workflow had passed. Both appearances were subsequently captured with accessibility active before drawing, and all four window trees exposed the workspace and panel controls. The cause of the single timeout was not established.
 - Visual acceptance is the outstanding decision. Review the amount of space for drawing in Design and the division between artboard navigation and plate inspection in Output. M3 requires separate approval.
+
+## Toolbar review revision
+
+The operator requested that the workspace switch replace the visible Vivid title at the centre of the toolbar. The switch and the window shared the same measured horizontal midpoint in both workspaces, in light and dark at 1440 × 900 pt, and in light at 860 × 600 pt with 125% UI scaling. The window kept its native document title for macOS and accessibility. Each capture exposed both workspace radio buttons. All 23 workspace and native-menu tests passed, including the new resize regression. Formatting, Clippy, brand and layer checks completed. Clippy reported existing warnings outside the changed lines.
