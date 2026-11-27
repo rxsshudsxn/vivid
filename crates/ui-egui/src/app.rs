@@ -279,6 +279,8 @@ impl VectorcraftApp {
     pub fn enable_agent(&mut self, rx: Receiver<ControlRequest>, roots: Arc<AutomationRoots>) {
         if self.automation_roots.is_none() {
             self.install_automation_roots(roots);
+        } else {
+            self.automation_roots = Some(roots);
         }
         self.channel = Some(ControlChannel::new(rx));
     }

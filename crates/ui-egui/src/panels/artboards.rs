@@ -495,6 +495,13 @@ fn select_copies(app: &mut VectorcraftApp, all: &[usize], r: &Value) {
 
 /// Draw the artboard list and its commands, filling the space above a sized panel's footer.
 pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
+    if app.ui.workspaces.set.current == crate::workspaces::OUTPUT
+        && let Some(board) = app.view().and_then(|v| app.session.active()?.doc.artboards.get(v.artboard))
+    {
+        let unit = app.session.general_unit();
+        ui.strong(tl!("Sheet size"));
+        ui.label(format!("{} × {}", unit.number(board.rect.width()), unit.format(board.rect.height())));
+    }
     let rows: Vec<PageListRow> =
         app.session.active().map(|d| d.doc.artboards.iter().map(|a| PageListRow::new(a.name.clone()).locked(a.locked)).collect()).unwrap_or_default();
     if rows.is_empty() {

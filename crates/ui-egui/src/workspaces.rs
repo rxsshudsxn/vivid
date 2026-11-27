@@ -304,15 +304,33 @@ fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
         .into_iter()
         .map(|(id, label)| {
             let layout = if id == DESIGN {
-                crate::panel_docking::inspector_workspace(&[(&["properties", "layers"], None)], 240.0, true)
+                crate::panel_docking::inspector_workspace(&[(&["properties"], None)], 240.0, true)
             } else {
-                crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["separations", "preflight"], None)], 310.0, false)
+                crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["preflight", "separations"], None)], 310.0, false)
             };
             NamedWorkspace::new(id, mode_name(label, saved), layout)
         })
         .collect();
     set.extend(builtins().into_iter().map(|b| NamedWorkspace::new(builtin_id(b.name), b.name, crate::panel_docking::default_workspace(b.fronts))));
     set
+}
+
+/// Update only saved copies of the two original factory layouts. Keep rearranged panels intact.
+pub(crate) fn migrate_inspectors(ui: &mut UiState) {
+    for (id, previous) in [
+        (DESIGN, crate::panel_docking::inspector_workspace(&[(&["properties", "layers"], None)], 240.0, true)),
+        (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["separations", "preflight"], None)], 310.0, false)),
+    ] {
+        if ui.workspaces.set.edited.get(id) == Some(&previous) {
+            ui.workspaces.set.edited.remove(id);
+        }
+        if ui.workspaces.set.current == id
+            && *ui.dock_workspace == previous
+            && let Some(new) = ui.workspaces.set.layout()
+        {
+            ui.dock_workspace = Arc::new(new.clone());
+        }
+    }
 }
 
 pub(crate) fn fresh_desktop_ui() -> UiState {
@@ -326,7 +344,11 @@ pub(crate) fn fresh_desktop_ui() -> UiState {
 }
 
 fn mode_record(id: &str) -> WorkspaceRecord {
-    WorkspaceRecord { rulers: id == OUTPUT, toolbar_compact: true, task_bar: false, help_bar: false, ..WorkspaceRecord::default() }
+    WorkspaceRecord { rulers: id == OUTPUT, toolbar_compact: id == OUTPUT, task_bar: false, help_bar: false, ..WorkspaceRecord::default() }
+}
+
+pub(crate) fn design(ui: &UiState) -> bool {
+    ui.workspaces.set.current == DESIGN
 }
 
 pub(crate) fn vivid_active(ui: &UiState) -> bool {
@@ -768,7 +790,8 @@ mod tests {
         let state = app.session.active().unwrap();
         let (uid, doc, selection, steps) = (state.uid, state.doc.clone(), state.selection.clone(), state.history.undo.len());
         app.run("window.workspace", json!({"name":OUTPUT})).unwrap();
-        assert!(front(&app.ui, "artboards") && front(&app.ui, "separations"));
+        assert!(front(&app.ui, "artboards") && front(&app.ui, "preflight"));
+        assert!(app.ui.dock_workspace.layout().contains(&"separations".to_string()));
         assert!(app.ui.dock_workspace.layout().contains(&"preflight".to_string()));
         let restored = app.ui.clone().sanitized();
         assert_eq!(restored.dock_workspace, app.ui.dock_workspace);

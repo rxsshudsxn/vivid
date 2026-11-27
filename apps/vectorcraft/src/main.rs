@@ -165,6 +165,8 @@ struct App {
     /// Keeps the control server running while the app does.
     control_server: Option<Listening>,
     agent_registration: Option<agent::Registration>,
+    agent_scratch: Option<Arc<tempfile::TempDir>>,
+    agent_credentials: Option<tempfile::TempDir>,
     agent_start: Option<std::sync::mpsc::Receiver<Result<agent::Started, String>>>,
     /// Reported by wgpu when the window's graphics device is lost (a driver reset).
     graphics_loss: GraphicsLoss,
@@ -797,6 +799,8 @@ fn main() -> std::process::ExitCode {
                     control_server,
                     agent_start: None,
                     agent_registration: None,
+                    agent_scratch: None,
+                    agent_credentials: None,
                     graphics_loss,
                     graphics_lost: false,
                     frames: 0,

@@ -322,6 +322,10 @@ pub(crate) fn column_of<'a>(layout: &'a Layout<String>, panel: &str) -> Option<(
     Some((edge, column))
 }
 
+pub(crate) fn artwork_outline_open(app: &VectorcraftApp) -> bool {
+    matches!(column_of(layout_of(&app.ui), "layers"), Some((Some((DockEdge::Start, _)), _))) && visible(app, "layers")
+}
+
 /// Is the dock's outer column of panels (Properties · Layers · Libraries) collapsed to icons?
 pub(crate) fn dock_collapsed(ui: &UiState) -> bool {
     dock_columns(layout_of(ui)).first().is_some_and(|c| c.iconic)

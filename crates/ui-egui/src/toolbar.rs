@@ -125,6 +125,15 @@ pub(crate) fn strips_follow(app: &mut VectorcraftApp, owner: &Owner, shown: bool
     }
 }
 
+pub(super) const DESIGN_TOOLS: &[&[&str]] = &[
+    &["selection"],
+    &["directSelection", "groupSelection"],
+    &["pen", "addAnchor", "deleteAnchor", "anchorPoint"],
+    &["rectangle", "roundedRectangle", "ellipse", "polygon", "star", "lineSegment"],
+    &["type"],
+    &["hand"],
+];
+
 /// The Basic toolbar: (category, slots); each slot is a flyout group (first = default).
 pub const BASIC: &[(&str, &[&[&str]])] = &[
     ("Select", &[&["selection"], &["directSelection", "groupSelection"], &["lasso", "enclosingLasso", "magicWand"]]),
@@ -176,6 +185,8 @@ pub(crate) fn slots(app: &VectorcraftApp) -> Vec<(Option<&'static str>, Vec<&'st
         edited
     } else if app.ui.toolbar_advanced {
         TOOL_GROUPS.iter().map(|g| (None, g.iter().map(|t| t.id).collect())).collect()
+    } else if crate::workspaces::design(&app.ui) {
+        DESIGN_TOOLS.iter().map(|group| (None, group.to_vec())).collect()
     } else {
         BASIC.iter().flat_map(|(cat, ss)| ss.iter().enumerate().map(move |(i, s)| (if i == 0 { Some(*cat) } else { None }, s.to_vec()))).collect()
     }
@@ -409,7 +420,7 @@ fn show_rail(app: &mut VectorcraftApp, ui: &mut Ui, owner: Owner, at: GroupAt, m
         rail = rail.captions();
     }
     if own_bar {
-        rail = rail.tear_off().edit_toolbar(tl!("Edit Toolbar"));
+        rail = rail.tear_off().edit_toolbar(if tools_panel && crate::workspaces::design(&app.ui) { tl!("More tools") } else { tl!("Edit Toolbar") });
     }
     if editing(app, &owner) {
         rail = rail.editing();

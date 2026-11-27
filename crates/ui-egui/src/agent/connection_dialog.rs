@@ -1,5 +1,5 @@
 //! Local setup for the current drawing window. Registration and live presence are separate states.
-use super::{AgentClient, Path, Value, VectorcraftApp, WindowHost};
+use super::{AgentClient, Value, VectorcraftApp, WindowHost};
 use crate::theme::Brightness;
 
 #[derive(Default)]
@@ -13,11 +13,6 @@ pub(super) struct Dialog {
 pub(super) fn open(app: &mut VectorcraftApp) {
     app.agent.dialog.open = true;
     app.agent.dialog.focus_client = true;
-    if app.agent.folder.is_empty()
-        && let Some(dir) = app.session.active().and_then(|d| d.path.as_deref()).and_then(|p| Path::new(p).parent())
-    {
-        app.agent.folder = dir.to_string_lossy().into_owned();
-    }
 }
 
 fn clients(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
@@ -52,10 +47,8 @@ fn step(ui: &mut egui::Ui, number: u8, title: &str, completed: bool) {
 }
 
 fn folder(app: &mut VectorcraftApp, ui: &mut egui::Ui, personal: bool) {
-    let label = ui.label(tl!("Allow the agent to read and write artwork in this folder."));
-    ui.horizontal(|ui| {
-        let width = (ui.available_width() - 90.0).max(40.0);
-        ui.add(egui::TextEdit::singleline(&mut app.agent.folder).desired_width(width)).labelled_by(label.id);
+    ui.label(tl!("Choose an artwork folder only for file imports and exports."));
+    ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(personal && !app.agent.starting, egui::Button::new(tl!("Browse…"))).clicked() {
             crate::file_asks::ask(app, craft::host::PickRequest::folder("agent"), crate::file_asks::Owner::Free, |app, picked| {
                 if let Some(path) = picked.first_path().and_then(|p| p.into_os_string().into_string().ok()) {
@@ -88,7 +81,7 @@ fn manual(app: &mut VectorcraftApp, ui: &mut egui::Ui, client: AgentClient, pers
         }
     } else if app.channel.is_none() {
         ui.label(tl!("Start sharing to generate settings for this window."));
-        let ready = personal && !app.agent.starting && !app.agent.folder.trim().is_empty();
+        let ready = personal && !app.agent.starting;
         if ui.add_enabled(ready, egui::Button::new(tl!("Start sharing"))).clicked() {
             start_sharing(app);
         }
@@ -105,7 +98,10 @@ fn start_sharing(app: &mut VectorcraftApp) {
 
 fn connect(app: &mut VectorcraftApp, ui: &mut egui::Ui, client: AgentClient, personal: bool) {
     if app.channel.is_none() {
-        folder(app, ui, personal);
+        ui.label(tl!("Inspect and edit the open drawing in this window."));
+        if !app.agent.folder.is_empty() {
+            ui.label(&app.agent.folder);
+        }
     } else {
         ui.horizontal_wrapped(|ui| {
             ui.label(tl!(super::connection(app)));
@@ -122,7 +118,7 @@ fn connect(app: &mut VectorcraftApp, ui: &mut egui::Ui, client: AgentClient, per
         AgentClient::Other => return manual(app, ui, client, personal),
     };
     ui.label(hint);
-    let can_start = app.channel.is_none() && !app.agent.folder.trim().is_empty();
+    let can_start = app.channel.is_none();
     let ready = personal && !app.agent.starting && !app.agent.registering && (app.agent.setup.is_some() || can_start);
     if ui.add_enabled(ready, egui::Button::new(label).min_size(egui::vec2(0., 30.))).clicked() {
         if can_start {
@@ -155,6 +151,19 @@ fn instructions(app: &mut VectorcraftApp, ui: &mut egui::Ui, personal: bool) {
     step(ui, 2, title, false);
     ui.indent("client-setup", |ui| {
         connect(app, ui, client, personal);
+        ui.collapsing(tl!("File access…"), |ui| {
+            if app.channel.is_some() {
+                if let Some(roots) = app.agent_roots() {
+                    ui.label(roots.describe());
+                }
+                ui.label(tl!("Stop sharing to choose a different folder and reconnect."));
+            } else {
+                folder(app, ui, personal);
+                if !app.agent.folder.is_empty() && ui.add_enabled(personal, egui::Button::new(tl!("Use private session folder"))).clicked() {
+                    app.agent.folder.clear();
+                }
+            }
+        });
         if let Some(error) = &app.agent.error {
             ui.label(error);
         }
@@ -259,6 +268,17 @@ mod tests {
         panel.key(egui::Key::Escape, egui::Modifiers::NONE);
         assert!(!panel.app().agent.dialog.open);
         assert!(panel.focused("Connect Agent"));
+    }
+    #[test]
+    fn one_click_from_an_untitled_drawing_uses_private_storage() {
+        let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), Default::default());
+        app.run("file.new", serde_json::json!({})).unwrap();
+        open(&mut app);
+        let mut panel = Panel::new(app, |app, ui| show(app, ui.ctx()));
+        panel.room(egui::vec2(960.0, 800.0));
+        panel.click("Add to Codex");
+        assert_eq!(panel.app().agent.start_folder.as_deref(), Some(""));
+        assert_eq!(panel.app().agent.register_requested, Some(AgentClient::Codex));
     }
     #[test]
     fn ready_requires_a_live_peer_and_reverts_after_disconnect() {

@@ -25,7 +25,7 @@ Build the macOS bundle with `cargo xtask bundle`. Its CLI is `dist/Vivid.app/Con
 
 ### Connect to an open macOS drawing
 
-1. Choose **Connect Agent** at the far right of the toolbar. Pick **Codex**, **Claude**, **OpenCode**, **Cursor** or **Other**, then confirm the artwork folder the client can read and write.
+1. Choose **Connect Agent** at the far right of the toolbar. Pick **Codex**, **Claude**, **OpenCode**, **Cursor** or **Other**. Vivid can share this window even when the drawing is untitled.
 2. Use the selected client’s setup action below. Open a new session in that client and copy either of the two example prompts into its chat. The toolbar changes to **Agent Ready** once a live MCP client authenticates. Select it to see activity and review.
 3. Ask Codex to inspect the drawing, move a named vector path and show the change for review. The client calls `doc_inspect`, finds the path ID and passes the returned `reviewTarget` unchanged to `review_path_move` with `id`, `dx` and `dy`. If the drawing, revision or artboard changed, inspect again before proposing the move.
 4. The panel shows the path name and the top-left of its geometric bounds before and after the move, in document units. Choose **Select path** to locate it or **Undo move** to restore its position. A subsequent document edit disables the earlier review’s Undo button. Native Undo and Redo use the document’s normal history.
@@ -38,9 +38,9 @@ Build the macOS bundle with `cargo xtask bundle`. Its CLI is `dist/Vivid.app/Con
 | Cursor | **Add to Cursor** opens Cursor’s installation confirmation. The manual alternative is the entry for `~/.cursor/mcp.json`. [Cursor install links](https://cursor.com/docs/mcp/install-links) |
 | Other | Choose **Start sharing**, then inspect or copy the displayed stdio JSON. Merge the entry into the client’s existing server settings. |
 
-The **Add** actions start sharing the chosen folder for this window. Manual setup offers a separate **Start sharing** action. All configurations reference the local credential file.
+Choose **Add to Codex** or the corresponding client action to share the open window and register the connection. Manual setup and **Other** offer **Start sharing**. By default, file commands are confined to a private temporary folder. The agent can inspect and edit the open drawing in memory. To give the agent read and write access to artwork on disk, expand **File access…** and choose the folder before connecting. The client configuration refers to a credential file outside the shared folder.
 
-**Stop sharing** disconnects this window. A new listener can have a different port. Register the new connection before reconnecting. The current instance retains its original folder scope. Start a new instance to share a different folder. The detailed review currently covers `review_path_move`. Other editing tools use their existing result and history behaviour.
+**Stop sharing** disconnects clients and removes the credential created by the dialog. To change folders, stop sharing, choose a folder and add the new connection to the client. The new listener has a fresh credential and may have a different port. A desktop started with explicit command-line automation roots keeps those roots for the lifetime of that process. The detailed review currently covers `review_path_move`. Other editing tools use their existing result and history behaviour.
 
 ### Activity, interruptions and undo
 

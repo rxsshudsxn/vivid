@@ -13,6 +13,9 @@ pub(super) struct Started {
     requests: mpsc::Receiver<ControlRequest>,
     roots: Arc<AutomationRoots>,
     setup: ConnectionSetup,
+    scratch: Arc<tempfile::TempDir>,
+    fallback: Arc<AutomationRoots>,
+    credentials: tempfile::TempDir,
 }
 
 pub(super) fn setup(port: u16, credentials: &Path, roots: &AutomationRoots) -> Result<ConnectionSetup, String> {
@@ -107,7 +110,24 @@ fn poll_registration(app: &mut App, ctx: &egui::Context) {
     app.agent_registration = None;
 }
 
-fn start(folder: &Path, ctx: &egui::Context) -> Result<Started, String> {
+fn private_directory(parent: &Path) -> Result<tempfile::TempDir, String> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("vivid-session-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    builder.tempdir_in(parent).map_err(|e| e.to_string())
+}
+
+fn start(folder: &Path, scratch: Option<Arc<tempfile::TempDir>>, ctx: &egui::Context) -> Result<Started, String> {
+    let scratch = match scratch {
+        Some(dir) => dir,
+        None => Arc::new(private_directory(&std::env::temp_dir())?),
+    };
+    let fallback = AutomationRoots::new(&[scratch.path()], &[scratch.path()])?.ok_or("Session storage unavailable")?;
+    let folder = if folder.as_os_str().is_empty() { scratch.path() } else { folder };
     if !folder.is_absolute() {
         return Err("Enter the full path of an existing artwork folder".into());
     }
@@ -119,11 +139,12 @@ fn start(folder: &Path, ctx: &egui::Context) -> Result<Started, String> {
     if dir.starts_with(&folder) || folder.starts_with(&dir) {
         return Err("Choose an artwork folder separate from Vivid preferences".into());
     }
-    let file = dir.join("agent-control-token");
+    let credentials = private_directory(&dir)?;
+    let file = credentials.path().join("agent-control-token");
     let token = security::server_token(None, Some(&file)).map_err(|e| e.to_string())?;
     let (requests, listener) = server::listen(0, token, WindowHost::of(ctx)).map_err(|e| e.to_string())?;
     let setup = setup(listener.addr.port(), &file, &roots)?;
-    Ok(Started { listener, requests, roots, setup })
+    Ok(Started { listener, requests, roots, setup, scratch, fallback, credentials })
 }
 
 pub(super) fn poll(app: &mut App, ctx: &egui::Context) {
@@ -131,12 +152,14 @@ pub(super) fn poll(app: &mut App, ctx: &egui::Context) {
     if std::mem::take(&mut app.app.agent.stop_requested) {
         app.app.stop_agent(ctx);
         drop(app.control_server.take());
+        app.agent_credentials = None;
     }
     if let Some(folder) = app.app.agent.start_folder.take() {
         let (send, rx) = mpsc::channel();
+        let scratch = app.agent_scratch.clone();
         let ctx = ctx.clone();
         match std::thread::Builder::new().name("Vivid agent setup".into()).spawn(move || {
-            let _ = send.send(start(&PathBuf::from(folder), &ctx));
+            let _ = send.send(start(&PathBuf::from(folder), scratch, &ctx));
             ctx.request_repaint();
         }) {
             Ok(_) => app.agent_start = Some(rx),
@@ -158,10 +181,14 @@ pub(super) fn poll(app: &mut App, ctx: &egui::Context) {
         Ok(started)
             if app.control_server.is_none()
                 && app.app.agent_roots().map_or_else(
-                    || file_access::confine_process(started.roots.clone()),
-                    |existing| existing.directories() == started.roots.directories(),
+                    || file_access::confine_process(started.fallback.clone()),
+                    |existing| app.agent_scratch.is_some() || existing.directories() == started.roots.directories(),
                 ) =>
         {
+            if app.app.agent_roots().is_none() || app.agent_scratch.is_some() {
+                app.agent_scratch = Some(started.scratch);
+            }
+            app.agent_credentials = Some(started.credentials);
             app.app.agent.endpoint = Some(started.listener.addr.to_string());
             app.app.agent.setup = Some(started.setup);
             app.app.enable_agent(started.requests, started.roots);

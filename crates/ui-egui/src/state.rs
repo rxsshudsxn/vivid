@@ -1297,6 +1297,7 @@ impl UiState {
         let _ = crate::layout_migration::migrate_ui(&mut self);
         crate::panel_docking::reconcile(&mut self.dock_workspace);
         self.workspaces.sanitize();
+        crate::workspaces::migrate_inspectors(&mut self);
         // A file from before the shortcut sets: its overrides, set name and holds become the sets.
         let legacy = std::mem::take(&mut self.legacy_shortcuts);
         if !legacy.is_empty() {

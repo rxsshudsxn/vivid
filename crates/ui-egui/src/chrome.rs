@@ -101,7 +101,11 @@ impl Trailing {
             Trailing::Arrange => arrange_documents(app, ui),
             // Named as production's field, not after the command's menu row.
             Trailing::Search => {
-                CommandSearch::new(PALETTE, tl!("Search commands")).show(ui);
+                if app.services.native_menu.is_some() && crate::workspaces::vivid_active(&app.ui) && ui.ctx().content_rect().width() < 900.0 {
+                    IconButton::command(IconId::new("search"), PALETTE).label(tl!("Search commands")).show(ui);
+                } else {
+                    CommandSearch::new(PALETTE, tl!("Search commands")).show(ui);
+                }
             }
             // PLAN: assumed `crate::workspaces::switcher(app: &mut VectorcraftApp, ui: &mut Ui)` (chrome-w14's `WorkspaceSwitcher`).
             Trailing::Switcher => crate::workspaces::switcher(app, ui),
@@ -157,6 +161,19 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
         app.run("app.home", json!({})).ok();
     }
     if app.services.native_menu.is_some() {
+        if crate::workspaces::design(&app.ui) {
+            let opened = crate::panel_docking::artwork_outline_open(app);
+            if IconButton::new(IconId::new("layers")).label(tl!("Artwork outline")).selected(opened).show(ui).clicked() {
+                let result = if opened {
+                    app.run("window.panel", json!({"panel":"layers"}))
+                } else {
+                    app.run("window.panel.dock", json!({"panel":"layers","side":"Start"}))
+                };
+                if let Err(e) = result {
+                    app.status(e);
+                }
+            }
+        }
         crate::workspaces::mode_switch(app, ui);
     }
     // With the macOS menu bar the menus are at the top of the screen instead.

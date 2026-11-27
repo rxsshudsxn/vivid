@@ -87,6 +87,25 @@ fn request(app: &mut VectorcraftApp, tx: &std::sync::mpsc::Sender<ControlRequest
 }
 
 #[test]
+fn reconnecting_a_window_replaces_its_registered_file_scope() {
+    let (mut app, first, base) = confined("replace-session-scope");
+    let list = |app: &mut VectorcraftApp, sender: &_, folder: &str| {
+        request(app, sender, "engine.execute", json!({"command":"file.list","params":{"path":base.join(folder)}}))["ok"].as_bool().unwrap()
+    };
+    assert!(list(&mut app, &first, "in"));
+    assert!(!list(&mut app, &first, "outside"));
+    let ctx = app.ui_ctx.clone().unwrap_or_default();
+    app.stop_agent(&ctx);
+    let (next, rx) = std::sync::mpsc::channel();
+    let folder = base.join("outside");
+    let roots = AutomationRoots::new(&[&folder], &[&folder]).unwrap().unwrap();
+    app.enable_agent(rx, roots);
+    assert!(list(&mut app, &next, "outside"));
+    assert!(!list(&mut app, &next, "in"));
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+#[test]
 fn control_requests_stay_inside_the_roots() {
     let (mut app, tx, base) = confined("control");
     let read = base.join("in").canonicalize().unwrap();

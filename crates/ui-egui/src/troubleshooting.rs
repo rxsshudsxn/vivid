@@ -18,10 +18,15 @@ pub const LAST_SESSION_STOPPED: &str =
 
 /// The text the command copies.
 pub fn text(app: &VectorcraftApp) -> String {
-    match &app.services.troubleshooting {
+    let mut report = match &app.services.troubleshooting {
         Some(text) => text(),
         None => format!("VectorCraft {}\n", env!("CARGO_PKG_VERSION")),
+    };
+    if crate::workspaces::vivid_active(&app.ui) {
+        use std::fmt::Write;
+        let _ = writeln!(report, "\nRender {:.1} ms · UI {:.1} ms · {:.1} fps", app.perf.render_ms, app.perf.frame_ms, app.perf.fps);
     }
+    report
 }
 
 /// `help.copyTroubleshootingInfo`: put [`text`] on the clipboard. → `{chars}`, the text's length in

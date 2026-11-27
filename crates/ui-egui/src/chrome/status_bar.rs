@@ -53,6 +53,9 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                 Text::new(text).role(TypeRole::Mono).shade(Shade::Muted).sample(format!("{axis}: -8888.88 {}", unit.suffix())).show(ui);
             }
         });
+        if crate::workspaces::vivid_active(&app.ui) {
+            return;
+        }
         let readout = |text: String, sample: String| Text::new(text).shade(Shade::Faint).sample(sample);
         Row::new().gap(Gap::Item).fit_rank(1).show(ui, |ui, _| {
             readout(format!("{render} {:.1} ms", app.perf.render_ms), format!("{render} 8888.8 ms")).show(ui);

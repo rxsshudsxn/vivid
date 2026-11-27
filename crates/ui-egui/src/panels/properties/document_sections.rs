@@ -24,15 +24,22 @@ use crate::panels::transform;
 /// increment and Scale Strokes & Effects, and Quick Actions.
 pub(super) fn document_sections(app: &mut VectorcraftApp, ui: &mut Ui) {
     let units = app.session.general_unit();
+    if crate::workspaces::design(&app.ui) {
+        if let Some((i, ab)) = app.view().and_then(|v| Some((v.artboard, app.session.active()?.doc.artboards.get(v.artboard)?.clone()))) {
+            super::section(tl!("Artboard")).show(ui, |ui, _| {
+                ui.label(&ab.name);
+                ui.label(format!("{} × {}", units.number(ab.rect.width()), units.format(ab.rect.height())));
+                units_field(app, ui, units);
+                super::artboard_sections::artboard_size_row(app, ui, i, ab.rect.width(), ab.rect.height());
+                super::artboard_sections::artboard_fill_row(app, ui, i, ab.color);
+                Button::command(CommandRef::with_params("tool.select", json!({"tool":"artboard"}))).label(tl!("Edit Artboards")).show(ui);
+            });
+        }
+        return;
+    }
     let artboards = app.session.active().map_or(0, |d| d.doc.artboards.len());
     super::section(tl!("Document")).show(ui, |ui, _| {
-        Field::new(tl!("Units")).show(ui, |ui, _| {
-            let entries: Vec<Entry<Unit>> = Unit::ALL.iter().map(|u| Entry::new(*u, u.label())).collect();
-            let out = Select::new(tl!("Units"), Bind::given(units), &entries).show(ui);
-            if let Some(u) = out.value() {
-                app.run("document.setUnits", json!({ "units": u.label() })).ok();
-            }
-        });
+        units_field(app, ui, units);
         Grid::new(&HALVES).show(ui, |ui, _| {
             Button::command(CommandRef::new("file.documentSetup")).label(tl!("Document Setup")).sizing(Sizing::FillWidth).show(ui);
             Button::command(CommandRef::with_params("tool.select", json!({ "tool": "artboard" })))
@@ -95,5 +102,15 @@ pub(super) fn document_sections(app: &mut VectorcraftApp, ui: &mut Ui) {
                 Button::command(CommandRef::new(command)).label(label).sizing(Sizing::FillWidth).show(ui);
             }
         });
+    });
+}
+
+fn units_field(app: &mut VectorcraftApp, ui: &mut Ui, units: Unit) {
+    Field::new(tl!("Units")).show(ui, |ui, _| {
+        let entries: Vec<Entry<Unit>> = Unit::ALL.iter().map(|u| Entry::new(*u, u.label())).collect();
+        let out = Select::new(tl!("Units"), Bind::given(units), &entries).show(ui);
+        if let Some(u) = out.value() {
+            app.run("document.setUnits", json!({ "units": u.label() })).ok();
+        }
     });
 }

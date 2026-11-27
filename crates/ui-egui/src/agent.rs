@@ -4,7 +4,6 @@ mod clients;
 mod connection_dialog;
 pub use clients::{AgentClient, ConnectionSetup};
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
@@ -52,6 +51,7 @@ impl AgentPanel {
         self.setup = None;
         self.registered = None;
         self.register_requested = None;
+        self.folder.clear();
         self.peers.clear();
     }
 }
