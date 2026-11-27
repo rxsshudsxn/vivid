@@ -1,0 +1,213 @@
+//! In-place manufacturing boundary. The saved extension contains identities only.
+//! Each preview and plate resolves the original document-space curves again.
+use super::{CommandSpec, Result, Session, cmd, has_doc};
+use crate::EngineError;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use vectorcraft_color::{Color, Paint, Swatch};
+use vectorcraft_doc::{Appearance, Artboard, ColorMode, Document, Node, NodeId, NodeKind, cancel};
+use vectorcraft_geom::{PathData, Rect};
+use vectorcraft_pathops::addons::pathtools;
+
+const KEY: &str = "vividCut";
+pub const INK: &str = "CutContour";
+pub const PREVIEW_RGB: [u8; 3] = [0, 150, 170];
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Link {
+    version: u32,
+    source: NodeId,
+    artboard: u32,
+}
+
+fn issue(message: &str) -> EngineError {
+    EngineError::Other(message.into())
+}
+
+fn link(doc: &Document) -> Result<Option<Link>> {
+    let Some(raw) = doc.extra.get(KEY) else { return Ok(None) };
+    let link: Link = serde_json::from_value(raw.clone())
+        .map_err(|_| EngineError::Other("Unrecognised Cut settings. Open this file in a compatible Vivid version.".into()))?;
+    if link.version != 1 {
+        return Err(issue("Unsupported Cut settings version. Open this file in a compatible Vivid version."));
+    }
+    Ok(Some(link))
+}
+
+pub fn linked(doc: &Document) -> bool {
+    doc.extra.contains_key(KEY)
+}
+
+pub struct Contour<'a> {
+    pub source: &'a Node,
+    pub path: &'a PathData,
+    pub bounds: Rect,
+    pub board: &'a Artboard,
+}
+
+fn boundary(doc: &Document, id: NodeId) -> Result<(&Node, &PathData, Rect)> {
+    let path = doc.index_path(id).ok_or_else(|| issue("Cut source is missing. Undo its deletion or unlink the contour."))?;
+    let mut children = &doc.layers;
+    for (i, index) in path.iter().enumerate() {
+        let n = children.get(*index).ok_or_else(|| issue("Cut source is missing."))?;
+        let extras = n.extras();
+        if extras.shaper.is_some()
+            || extras.graph.is_some()
+            || extras.objects_on_path.is_some()
+            || extras.dimension.is_some()
+            || extras.flare.is_some()
+            || extras.trace.is_some()
+            || extras.live_paint_gaps.is_some()
+            || extras.intertwine.is_some()
+        {
+            return Err(issue("Cut requires a native boundary outside generated artwork."));
+        }
+        if !n.visible
+            || n.opacity == 0.0
+            || extras.mask.is_some()
+            || !n.appearance.effects.is_empty()
+            || n.appearance.items.iter().any(|item| !item.effects().is_empty())
+        {
+            return Err(issue("Cut requires visible geometry without masks or appearance effects."));
+        }
+        if i + 1 == path.len() {
+            let NodeKind::Path { path, guide: false, clipping: false, .. } = &n.kind else {
+                return Err(issue("Select one native closed path for Cut."));
+            };
+            let [sub] = path.subpaths.as_slice() else {
+                return Err(issue("Cut supports one continuous outline. Separate holes and compound paths require review."));
+            };
+            if !sub.closed || sub.anchors.len() < 3 {
+                return Err(issue("Cut requires a closed outline with at least three anchors."));
+            }
+            if sub.anchors.len() > pathtools::MAX_CROSSING_SEGMENTS {
+                return Err(issue("This outline exceeds the Cut geometry budget."));
+            }
+            if sub.anchors.iter().any(|a| !a.p.is_finite() || !a.h_in.is_finite() || !a.h_out.is_finite()) || sub.signed_area().abs() <= f64::EPSILON
+            {
+                return Err(issue("Cut requires finite geometry enclosing an area."));
+            }
+            return Ok((n, path, path.bounds().ok_or_else(|| issue("Cut source has no bounds."))?));
+        }
+        children = match &n.kind {
+            NodeKind::Layer { children, clip: false, printable: true, template: false, .. } => children,
+            NodeKind::Group { children, clip: false } if !n.is_compound_shape() => children,
+            _ => return Err(issue("Cut requires a path in a printable layer or ordinary group, outside clipping and live objects.")),
+        };
+    }
+    Err(issue("Cut source is missing."))
+}
+
+pub fn resolve(doc: &Document) -> Result<Contour<'_>> {
+    let link = link(doc)?.ok_or_else(|| issue("Select a closed path and link its cut contour."))?;
+    let (source, path, bounds) = boundary(doc, link.source)?;
+    let board = doc.artboards.iter().find(|a| a.id == link.artboard).ok_or_else(|| issue("The linked cut artboard is missing."))?;
+    if !board.rect.contains_rect(bounds) {
+        return Err(issue("The cut contour extends beyond its linked artboard."));
+    }
+    Ok(Contour { source, path, bounds, board })
+}
+
+fn attach(s: &mut Session, p: &Value) -> Result<Value> {
+    let st = s.doc()?;
+    if link(&st.doc)?.is_some() {
+        return Err(issue("Unlink the existing cut contour before choosing another source."));
+    }
+    let [source] = st.selection.objects.as_slice() else { return Err(issue("Select exactly one boundary path.")) };
+    let source = *source;
+    let (_, _, bounds) = boundary(&st.doc, source)?;
+    let board = if let Some(value) = p.get("artboard") {
+        let i = value.as_u64().and_then(|i| usize::try_from(i).ok()).ok_or_else(|| issue("Give a zero-based artboard index."))?;
+        st.doc.artboards.get(i).filter(|a| a.rect.contains_rect(bounds)).ok_or_else(|| issue("The boundary must fit inside the chosen artboard."))?
+    } else {
+        let mut possible = st.doc.artboards.iter().filter(|a| a.rect.contains_rect(bounds));
+        let board = possible.next().ok_or_else(|| issue("The boundary must fit on one artboard."))?;
+        if possible.next().is_some() {
+            return Err(issue("The boundary fits multiple artboards. Specify the artboard index."));
+        }
+        board
+    };
+    let value = json!(Link { version: 1, source, artboard: board.id });
+    s.edit("Link cut contour", |doc, _| {
+        doc.extra.insert(KEY.into(), value.clone());
+        Ok(())
+    })?;
+    Ok(value)
+}
+
+fn unlink(s: &mut Session, _: &Value) -> Result<Value> {
+    link(&s.doc()?.doc)?.ok_or_else(|| issue("No linked cut contour."))?;
+    s.edit("Unlink cut contour", |doc, _| {
+        doc.extra.remove(KEY);
+        Ok(Value::Null)
+    })
+}
+
+fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
+    let doc = &s.doc()?.doc;
+    if !linked(doc) {
+        return Ok(json!({"linked":false}));
+    }
+    let c = resolve(doc)?;
+    Ok(
+        json!({"linked":true,"source":c.source.id,"name":c.source.name,"artboard":c.board.id,"ink":INK,"bounds":c.bounds,"d":c.path.to_bezpath().to_svg()}),
+    )
+}
+
+/// Encode one snapshot. The PDF holds one spot stroke on the source artboard.
+pub fn plate(doc: &Document) -> Result<Vec<u8>> {
+    cancel::check()?;
+    let c = resolve(doc)?;
+    let crossings = pathtools::crossings(&[c.path], true).ok_or_else(|| issue("Cut intersection check exceeded its budget."))?;
+    if crossings.iter().any(|list| !list.is_empty()) {
+        return Err(issue("A cut plate requires an outline without self-crossings."));
+    }
+    let mut plate = Document::new_with_mode(c.board.rect.width(), c.board.rect.height(), ColorMode::Cmyk);
+    plate.artboards[0].rect = c.board.rect;
+    let color = Color::cmyk(1.0, 0.0, 0.0, 0.0);
+    plate.swatches.push(Swatch { name: INK.into(), paint: Paint::solid(color), global: true, spot: true });
+    let stroke = Paint::Solid { color, swatch: Some(INK.into()), tint: 1.0 };
+    let node = Node::path(plate.alloc_id(), c.path.clone(), Appearance::basic(Paint::None, stroke, 0.25));
+    plate.insert(Some(plate.layers[0].id), 0, node)?;
+    let bytes = vectorcraft_pdf::export(&plate, &Default::default()).map_err(|e| EngineError::Other(e.to_string()))?;
+    cancel::check()?;
+    Ok(bytes)
+}
+
+pub fn check_destination(path: &str, state: &crate::DocState) -> Result<()> {
+    use std::path::Path;
+    let target = Path::new(path);
+    if !target.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+        return Err(issue("Choose a PDF file for the cut plate."));
+    }
+    let resolved = target.canonicalize().ok();
+    let sources = [&state.path, &state.links_from, &state.imported_from];
+    if sources
+        .into_iter()
+        .filter_map(|source| source.as_deref())
+        .any(|source| target == Path::new(source) || resolved.as_ref().is_some_and(|p| Path::new(source).canonicalize().ok().as_ref() == Some(p)))
+    {
+        return Err(issue("Choose a cut plate filename separate from the source artwork."));
+    }
+    Ok(())
+}
+
+fn export(s: &mut Session, p: &Value) -> Result<Value> {
+    let st = s.doc()?;
+    let path = p.get("path").and_then(Value::as_str).ok_or_else(|| issue("Give a PDF destination path."))?;
+    crate::file_access::check_write(path).map_err(EngineError::Other)?;
+    check_destination(path, st)?;
+    let bytes = plate(&st.doc)?;
+    super::fileio::write_file(path, &bytes)?;
+    Ok(json!({"path":path,"ink":INK,"bytes":bytes.len()}))
+}
+
+pub(super) fn specs() -> Vec<CommandSpec> {
+    vec![
+        cmd!("cut.link", "Link cut contour", [], None, "{artboard?: zero-based index} link the selected closed path in place", has_doc, attach),
+        cmd!("cut.unlink", "Unlink cut contour", [], None, "{} remove the production link and keep the artwork", has_doc, unlink),
+        cmd!(query "cut.inspect","Inspect cut contour",[],None,"{} read current source, artboard, bounds and centreline in points",has_doc,inspect),
+        cmd!(query "cut.export","Export cut plate",[],None,"{path: PDF filename} write one full-scale named spot plate",has_doc,export),
+    ]
+}

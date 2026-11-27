@@ -1,0 +1,99 @@
+//! A production contour follows its chosen source across edits and recovery.
+use crate::{Session, cmd::production_cut};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use vectorcraft_doc::cancel;
+
+const SLOTTED: &str = "M18 18L66 18L66 42C66 50 78 50 78 42L78 18L162 18L162 90L18 90Z";
+
+fn drawing(path: &str) -> (Session, Value) {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width":180,"height":108})).unwrap();
+    let id = s.execute("path.create", &json!({"d":path})).unwrap()["id"].clone();
+    s.execute("select.set", &json!({"ids":[id]})).unwrap();
+    (s, id)
+}
+
+#[test]
+fn edited_source_retains_identity_through_duplication_native_reopen_and_recovery() {
+    use crate::cmd::recovery::{MemoryStore, RecoveryStore};
+    let (mut s, id) = drawing(SLOTTED);
+    let store = Arc::new(MemoryStore::default());
+    s.recovery.set_store(store.clone());
+    s.execute("cut.link", &json!({})).unwrap();
+    let before = s.execute("cut.inspect", &json!({})).unwrap();
+    s.execute("object.setProps", &json!({"ids":[id],"name":"Slotted panel"})).unwrap();
+    s.execute("path.moveAnchor", &json!({"id":id,"anchor":5,"x":135,"y":35})).unwrap();
+    let edited = s.execute("cut.inspect", &json!({})).unwrap();
+    assert_ne!(edited["d"], before["d"]);
+    assert_eq!(edited["name"], "Slotted panel");
+    s.execute("edit.duplicate", &json!({"ids":[id],"dx":2})).unwrap();
+    assert_eq!(edited, s.execute("cut.inspect", &json!({})).unwrap());
+    let recovery = s.execute("file.recovery.save", &json!({})).unwrap();
+    let file = format!("{}.vectorcraft", recovery["saved"][0]["file"].as_str().unwrap());
+    for bytes in [vectorcraft_format::save_file(&s.doc().unwrap().doc), store.read(&file).unwrap()] {
+        let mut reopened = Session::new();
+        reopened.add_document(vectorcraft_format::load(&bytes).unwrap(), None);
+        assert_eq!(reopened.execute("cut.inspect", &json!({})).unwrap(), edited);
+    }
+    s.execute("edit.clear", &json!({"ids":[id]})).unwrap();
+    assert!(s.execute("cut.inspect", &json!({})).is_err());
+    assert!(production_cut::plate(&s.doc().unwrap().doc).is_err());
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.execute("cut.inspect", &json!({})).unwrap(), edited);
+    s.execute("edit.redo", &json!({})).unwrap();
+    s.execute("cut.unlink", &json!({})).unwrap();
+    assert_eq!(s.execute("cut.inspect", &json!({})).unwrap()["linked"], false);
+}
+
+#[test]
+fn unsupported_boundaries_and_future_settings_survive_refusal() {
+    for path in ["M10 10L50 10L50 80", "M10 10L90 10L90 90ZM30 20L40 20L40 30Z"] {
+        let (mut s, _) = drawing(path);
+        let original = s.doc().unwrap().doc.clone();
+        assert!(s.execute("cut.link", &json!({})).is_err());
+        assert!(Arc::ptr_eq(&s.doc().unwrap().doc, &original));
+    }
+    let (mut s, _) = drawing(SLOTTED);
+    let future = json!({"version":2,"sources":[2,3]});
+    Arc::make_mut(&mut s.doc_mut().unwrap().doc).extra.insert("vividCut".into(), future.clone());
+    for cmd in ["cut.link", "cut.inspect", "cut.unlink"] {
+        assert!(s.execute(cmd, &json!({})).is_err());
+    }
+    let reopened = vectorcraft_format::load(&vectorcraft_format::save_file(&s.doc().unwrap().doc)).unwrap();
+    assert_eq!(reopened.extra["vividCut"], future);
+}
+
+#[test]
+fn cut_export_preserves_destination_on_cancellation_and_crossing() {
+    let folder = vectorcraft_testkit::TempDir::new("vivid-cut-cancel");
+    let path = folder.join("cut.pdf");
+    std::fs::write(&path, b"previous plate").unwrap();
+    let (mut s, _) = drawing(SLOTTED);
+    s.execute("cut.link", &json!({})).unwrap();
+    s.doc_mut().unwrap().links_from = Some(path.to_string_lossy().into_owned());
+    assert!(s.execute("cut.export", &json!({"path":path})).is_err());
+    s.doc_mut().unwrap().links_from = None;
+    let token = cancel::CancelToken::new();
+    token.cancel();
+    assert!(cancel::scope(&token, None, || s.execute("cut.export", &json!({"path":path}))).is_err());
+    let (mut crossed, _) = drawing("M10 10L85 80L10 70L90 10Z");
+    crossed.execute("cut.link", &json!({})).unwrap();
+    assert!(crossed.execute("cut.export", &json!({"path":path})).is_err());
+    assert_eq!(std::fs::read(path).unwrap(), b"previous plate");
+}
+
+#[test]
+fn plate_follows_artboard_and_uses_its_own_physical_origin() {
+    let (mut s, _) = drawing(SLOTTED);
+    s.execute("cut.link", &json!({})).unwrap();
+    let original = production_cut::resolve(&s.doc().unwrap().doc).unwrap().bounds;
+    s.execute("artboard.move", &json!({"index":0,"dx":250,"dy":150,"moveArt":true})).unwrap();
+    let doc = &s.doc().unwrap().doc;
+    let placed = production_cut::resolve(doc).unwrap();
+    assert!(placed.bounds.x0 > original.x1);
+    let imported = vectorcraft_pdf::import(&production_cut::plate(doc).unwrap()).unwrap();
+    let bounds = imported.layers[0].geometric_bounds().unwrap();
+    assert_eq!(bounds, original);
+    assert_eq!(imported.artboards[0].rect.size(), placed.board.rect.size());
+}

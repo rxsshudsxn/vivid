@@ -154,6 +154,7 @@ pub(super) const ALLOWED: &[&str] = &[
     "color.harmony",
     "color.plates",
     "color.used",
+    "cut.inspect",
     "dataset.capture",
     "dataset.delete",
     "dataset.list",

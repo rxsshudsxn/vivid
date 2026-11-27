@@ -285,6 +285,10 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
             .show(ui);
         return;
     }
+    if app.ui.workspaces.set.current == crate::workspaces::OUTPUT {
+        crate::production_cut::controls(app, ui);
+        Divider::horizontal().show(ui);
+    }
     let force = options(app, ui);
     Divider::horizontal().show(ui);
     if app.session.active().is_some_and(|st| st.interaction.is_some()) || app.session.tool_busy() {

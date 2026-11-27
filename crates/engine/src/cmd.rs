@@ -83,6 +83,7 @@ pub mod print;
 pub(crate) mod printadvanced;
 pub mod printpresets;
 pub mod printtiling;
+pub mod production_cut;
 pub mod rasterfx;
 mod recolor;
 pub mod recovery;
@@ -404,6 +405,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(plugin::specs());
         v.extend(scripts::specs());
         v.extend(cut::specs());
+        v.extend(production_cut::specs());
         v.extend(halftone::specs());
         v.extend(perspgrid::specs());
         v.extend(shortcutset::specs());
