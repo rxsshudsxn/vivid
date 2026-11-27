@@ -142,3 +142,23 @@ The test used separate Vivid and Codex profiles. Opening setup alone created nei
 All 41 selected UI tests passed (`cargo test --locked --lib -p vectorcraft-ui-egui -- agent:: panel_docking:: tests::nativemenu:: workspaces::`). The dialog regression opens setup with Space, checks that sharing still requires a separate action, checks the footer spacing on a tall window and verifies that Escape returns keyboard focus to **Connect Agent**. The affected-crate all-target Clippy run reported 42 distinct warning and source-file pairs, all present in the preceding M3 run. This revision used targeted tests and the packaged desktop flow. The full workspace suite was last assessed separately.
 
 The final release bundle placed the toolbar button 12 pt from the window’s right edge, after Search. Both native window captures are 2880 × 1800. The Design accessibility tree exposed **Add to Codex**, **Manual setup** and **Done**. The Output tree exposed **Other MCP clients**, **Copy MCP configuration** and **Done**. The completed run stopped sharing and removed its temporary credential. [Design · Codex setup](../media/m3-connect-agent.png) · [Output · Other MCP clients](../media/m3-connect-agent-dark.png)
+
+### Five-client setup and Agent Ready
+
+The change starts from `bd9c41465d` on the M3 branch. The operator requested five selectable clients, a guided installation flow and a visible connected state. The original Vivid dialog first confirms that Vivid is running. It then guides the user through client setup and offers a read-only prompt to copy into the client. Opening the dialog or changing the selection does not grant file access. The primary installation action shares the folder shown and uses that window’s port. Manual setup allows sharing the folder independently.
+
+| Choice | Primary action | Manual option |
+| --- | --- | --- |
+| Codex | Register the window with the Codex CLI. | Preview and copy the shell command. |
+| Claude | Register in Claude Code at user scope. | Preview and copy a Claude Desktop server entry. |
+| OpenCode | Register a global local server with the OpenCode 2 CLI. | Preview and copy the OpenCode 2 configuration. |
+| Cursor | Hand the local installation request to Cursor for confirmation. | Preview and copy the Cursor MCP settings entry. |
+| Other | Start sharing the chosen folder. | Inspect and copy the stdio configuration directly in the dialog. |
+
+The toolbar shows **Connect Agent** until an authenticated peer is present. **Agent Ready** opens the activity and path review. Stopping sharing, an offline notice or expiry of the last peer’s heartbeat restores the disconnected state. The example prompts ask about the current artboard or named paths. Client configuration formats and setup commands are documented in the [MCP guide](../../mcp.md).
+
+All 49 selected UI library tests passed with the filters `agent:: workspaces:: panel_docking:: tests::nativemenu::`. New regression coverage decodes the Cursor link, parses the manual configurations and checks that their executable, arguments and file scope match. It also exercises both recognised and generic peers, including disconnection. The desktop and UI all-target Clippy run introduced no new warning and source-file pairs against the previous connection revision. Formatting, crate layers, asset attribution, brand and UI-command checks passed. The full workspace suite was outside this UI revision.
+
+The packaged release was launched with disposable Vivid and Codex profiles and a copy of the studio proof. Native window captures and accessibility trees confirmed all five choices, the two example prompts, the configuration control and the ready toolbar. **Add to Codex** started sharing and registered the exact window in one action. Registration alone left the toolbar at **Connect Agent**. An independent stdio client launched the settings read directly from **Other**, inspected the drawing and exercised both connection and disconnection. A fresh Codex session then moved **Signal stripe** from x = 441 to 457. **Undo move** restored 441. **Stop sharing** restored the disconnected toolbar. The packaged headless smoke check also passed. Claude Code, Claude Desktop, Cursor and OpenCode installations were not exercised end to end. Their configuration shapes were checked against the client documentation and the shared launch settings.
+
+[Codex setup in Design](../media/m3-agent-codex.png) · [Other configuration in Output](../media/m3-agent-other.png) · [Connected toolbar](../media/m3-agent-ready.png)

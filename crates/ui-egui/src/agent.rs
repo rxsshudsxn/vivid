@@ -1,7 +1,8 @@
 //! Local MCP presence and the most recent reviewable path move in this window.
 pub(crate) mod activity;
+mod clients;
 mod connection_dialog;
-pub use connection_dialog::ConnectionSetup;
+pub use clients::{AgentClient, ConnectionSetup};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Weak};
@@ -26,9 +27,9 @@ pub struct AgentPanel {
     pub(crate) open: bool,
     pub setup: Option<ConnectionSetup>,
     dialog: connection_dialog::Dialog,
-    pub register_requested: bool,
+    pub register_requested: Option<AgentClient>,
     pub registering: bool,
-    pub registered: bool,
+    pub registered: Option<AgentClient>,
     pub endpoint: Option<String>,
     pub error: Option<String>,
     pub start_folder: Option<String>,
@@ -49,7 +50,8 @@ impl AgentPanel {
     pub(crate) fn clear_connection(&mut self) {
         self.endpoint = None;
         self.setup = None;
-        self.registered = false;
+        self.registered = None;
+        self.register_requested = None;
         self.peers.clear();
     }
 }
@@ -155,23 +157,22 @@ pub(crate) fn button(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
     if !app.agent.peers.is_empty() {
         ui.ctx().request_repaint_after(Duration::from_secs(5));
     }
-    let label = match status {
-        "Codex connected" => tl!("Agent · Codex"),
-        "MCP client connected" => tl!("Agent · MCP"),
-        _ => tl!("Connect Agent"),
+    let connected = matches!(status, "Codex connected" | "MCP client connected");
+    let label = if connected { tl!("Agent Ready") } else { tl!("Connect Agent") };
+    let tooltip = match app.agent.activity.toolbar(ui.ctx()) {
+        Some(working) => format!("{} · {}", tl!(status), tl!(working)),
+        None => tl!(status).to_string(),
     };
-    let label =
-        app.agent.activity.toolbar(ui.ctx()).map(|working| format!("{} · {}", tl!("Agent"), tl!(working))).unwrap_or_else(|| label.to_string());
     let control = Button::new(label)
         .icon(craft::ui::primitives::IconSpec::svg(craft::behavior::IconId::new("vivid-plug")))
         .variant(Variant::SECONDARY)
-        .tooltip(tl!(status))
+        .tooltip(tooltip)
         .show(ui);
     if std::mem::take(&mut app.agent.dialog.restore_focus) {
         control.response.request_focus();
     }
     if control.clicked() {
-        if matches!(status, "Codex connected" | "MCP client connected") {
+        if connected {
             app.agent.open = !app.agent.open;
         } else {
             connection_dialog::open(app);

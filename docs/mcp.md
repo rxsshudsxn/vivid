@@ -25,10 +25,20 @@ Build the macOS bundle with `cargo xtask bundle`. Its CLI is `dist/Vivid.app/Con
 
 ### Connect to an open macOS drawing
 
-1. Open the drawing and choose **Connect Agent** at the far right of the toolbar. In the centred dialog, choose the artwork folder that Vivid may share and select **Start sharing**.
-2. With **Codex** selected, choose **Add to Codex**. This registers the bundled CLI as the local `vivid` server for this window. Open a new Codex chat to load the registration. **Waiting for a client** changes to **Codex connected** when Codex initializes. For a terminal installation, open **Manual setup** and choose **Copy command**. For another stdio MCP client, **Other MCP clients** provides the executable, arguments and credential-file reference as JSON.
+1. Choose **Connect Agent** at the far right of the toolbar. Pick **Codex**, **Claude**, **OpenCode**, **Cursor** or **Other**, then confirm the artwork folder the client can read and write.
+2. Use the selected client’s setup action below. Open a new session in that client and copy either of the two example prompts into its chat. The toolbar changes to **Agent Ready** once a live MCP client authenticates. Select it to see activity and review.
 3. Ask Codex to inspect the drawing, move a named vector path and show the change for review. The client calls `doc_inspect`, finds the path ID and passes the returned `reviewTarget` unchanged to `review_path_move` with `id`, `dx` and `dy`. If the drawing, revision or artboard changed, inspect again before proposing the move.
 4. The panel shows the path name and the top-left of its geometric bounds before and after the move, in document units. Choose **Select path** to locate it or **Undo move** to restore its position. A subsequent document edit disables the earlier review’s Undo button. Native Undo and Redo use the document’s normal history.
+
+| Client | Setup |
+| --- | --- |
+| Codex | **Add to Codex** registers this window as the local `vivid` server. **Manual setup** shows the equivalent Terminal command. |
+| Claude | **Add to Claude Code** registers the server at user scope using the Claude Code CLI. For Claude Desktop, **Manual setup** shows the entry to merge into `claude_desktop_config.json`. [Claude MCP documentation](https://code.claude.com/docs/en/mcp) |
+| OpenCode | **Add to OpenCode** registers a global local server with the OpenCode 2 CLI. Its manual configuration supplies the executable and arguments as a command array under `mcp.servers.vivid`. [OpenCode MCP documentation](https://opencode.ai/docs/mcp-servers/) |
+| Cursor | **Add to Cursor** opens Cursor’s installation confirmation. The manual alternative is the entry for `~/.cursor/mcp.json`. [Cursor install links](https://cursor.com/docs/mcp/install-links) |
+| Other | Choose **Start sharing**, then inspect or copy the displayed stdio JSON. Merge the entry into the client’s existing server settings. |
+
+The **Add** actions start sharing the chosen folder for this window. Manual setup offers a separate **Start sharing** action. All configurations reference the local credential file.
 
 **Stop sharing** disconnects this window. A new listener can have a different port. Register the new connection before reconnecting. The current instance retains its original folder scope. Start a new instance to share a different folder. The detailed review currently covers `review_path_move`. Other editing tools use their existing result and history behaviour.
 

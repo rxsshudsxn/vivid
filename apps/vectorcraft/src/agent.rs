@@ -6,7 +6,7 @@ use std::sync::{Arc, mpsc};
 use vectorcraft_engine::file_access::{self, AutomationRoots};
 
 use super::App;
-use vectorcraft_ui_egui::agent::ConnectionSetup;
+use vectorcraft_ui_egui::agent::{AgentClient, ConnectionSetup};
 
 pub(super) struct Started {
     listener: server::Listening,
@@ -15,11 +15,6 @@ pub(super) struct Started {
     setup: ConnectionSetup,
 }
 
-fn quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
-}
-
-/// Generate a shell command which references a credential file. Never put its contents in a command.
 pub(super) fn setup(port: u16, credentials: &Path, roots: &AutomationRoots) -> Result<ConnectionSetup, String> {
     let cli = std::env::current_exe().map_err(|e| e.to_string())?.with_file_name("vivid-cli");
     let utf8 = |p: &Path| p.to_str().map(str::to_owned).ok_or_else(|| "Agent setup needs paths representable as UTF-8".to_owned());
@@ -32,54 +27,66 @@ pub(super) fn setup(port: u16, credentials: &Path, roots: &AutomationRoots) -> R
             args.extend([flag.to_owned(), utf8(path)?]);
         }
     }
-    let config = serde_json::json!({"mcpServers":{"vivid":{"command":cli,"args":args,"env":{"VIVID_CONTROL_TOKEN_FILE":credentials}}}});
-    let stdio_json = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    let mut codex_args =
-        vec!["mcp".into(), "add".into(), "vivid".into(), "--env".into(), format!("VIVID_CONTROL_TOKEN_FILE={credentials}"), "--".into(), cli];
-    codex_args.extend(args);
-    let manual_command = format!("codex {}", codex_args.iter().map(|arg| quote(arg)).collect::<Vec<_>>().join(" "));
-    Ok(ConnectionSetup { codex_args, manual_command, stdio_json })
+    Ok(ConnectionSetup { command: cli, args, credential_file: credentials })
 }
 
-fn register(args: Vec<String>) -> Result<(), String> {
-    let mut paths = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join("codex"))
-        .collect::<Vec<_>>();
-    paths.extend(["/opt/homebrew/bin/codex", "/usr/local/bin/codex", "/Applications/Codex.app/Contents/Resources/codex"].map(PathBuf::from));
-    let codex =
-        paths.into_iter().find(|path| path.is_file()).ok_or("Codex CLI could not be found. Use Manual setup in a terminal with Codex installed.")?;
-    let status = std::process::Command::new(codex)
-        .args(args)
+fn register(client: AgentClient, args: Vec<String>, cursor_url: Option<String>) -> Result<(), String> {
+    let mut command = if let Some(url) = cursor_url {
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        cmd.arg(url);
+        cmd
+    } else {
+        let binary = client.executable().ok_or("Use manual setup for this client.")?;
+        let mut dirs: Vec<_> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).filter(|dir| dir.is_absolute()).collect();
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+        if let Some(home) = std::env::var_os("HOME") {
+            dirs.extend([".local/bin", ".opencode/bin"].map(|dir| PathBuf::from(&home).join(dir)));
+        }
+        if client == AgentClient::Codex {
+            dirs.push("/Applications/Codex.app/Contents/Resources".into());
+        }
+        let path = dirs
+            .iter()
+            .map(|dir| dir.join(binary))
+            .find(|path| path.is_file())
+            .ok_or_else(|| format!("Could not find {binary}. Use Manual setup below."))?;
+        let mut cmd = std::process::Command::new(path);
+        cmd.args(args);
+        cmd
+    };
+    let status = command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map_err(|e| format!("Could not start Codex: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("Codex registration failed ({status}). Run the manual command in Terminal for details.")) }
+        .map_err(|e| format!("Could not start {}: {e}", client.name()))?;
+    if status.success() { Ok(()) } else { Err(format!("{} setup failed ({status}). Use Manual setup below.", client.name())) }
 }
 
 pub(super) struct Registration {
+    client: AgentClient,
     endpoint: Option<String>,
     result: mpsc::Receiver<Result<(), String>>,
 }
 
 fn poll_registration(app: &mut App, ctx: &egui::Context) {
-    if std::mem::take(&mut app.app.agent.register_requested)
+    if !app.app.agent.starting
         && app.agent_registration.is_none()
+        && let Some(client) = app.app.agent.register_requested.take()
         && let Some(setup) = &app.app.agent.setup
     {
-        let args = setup.codex_args.clone();
+        let args = setup.registration_args(client);
+        let cursor_url = (client == AgentClient::Cursor).then(|| setup.cursor_install_url());
         let (send, rx) = mpsc::channel();
         let repaint = ctx.clone();
-        match std::thread::Builder::new().name("Register Vivid in Codex".into()).spawn(move || {
-            let _ = send.send(register(args));
+        match std::thread::Builder::new().name("Register Vivid client".into()).spawn(move || {
+            let _ = send.send(register(client, args, cursor_url));
             repaint.request_repaint();
         }) {
             Ok(_) => {
                 app.app.agent.registering = true;
-                app.app.agent.registered = false;
-                app.agent_registration = Some(Registration { endpoint: app.app.agent.endpoint.clone(), result: rx });
+                app.app.agent.registered = None;
+                app.agent_registration = Some(Registration { client, endpoint: app.app.agent.endpoint.clone(), result: rx });
             }
             Err(e) => app.app.agent.error = Some(e.to_string()),
         }
@@ -92,7 +99,7 @@ fn poll_registration(app: &mut App, ctx: &egui::Context) {
     };
     if registration.endpoint == app.app.agent.endpoint {
         match result {
-            Ok(()) => app.app.agent.registered = true,
+            Ok(()) => app.app.agent.registered = Some(registration.client),
             Err(e) => app.app.agent.error = Some(e),
         }
     }
