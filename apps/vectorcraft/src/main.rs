@@ -164,6 +164,7 @@ struct App {
     replace_lang: Option<vectorcraft_ui_egui::i18n::Lang>,
     /// Keeps the control server running while the app does.
     control_server: Option<Listening>,
+    agent_registration: Option<agent::Registration>,
     agent_start: Option<std::sync::mpsc::Receiver<Result<agent::Started, String>>>,
     /// Reported by wgpu when the window's graphics device is lost (a driver reset).
     graphics_loss: GraphicsLoss,
@@ -795,6 +796,7 @@ fn main() -> std::process::ExitCode {
                     replace_lang: None,
                     control_server,
                     agent_start: None,
+                    agent_registration: None,
                     graphics_loss,
                     graphics_lost: false,
                     frames: 0,

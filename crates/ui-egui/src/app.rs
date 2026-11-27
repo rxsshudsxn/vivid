@@ -589,8 +589,11 @@ impl VectorcraftApp {
         if let Err(msg) = file_access::confine(confined.as_ref(), || {
             vectorcraft_engine::guard::catch_panic(|| {
                 self.handle_input(&ctx);
+                let setup_open = self.agent.setup_open();
                 self.ui_frame(ui);
-                self.window_keys(&ctx);
+                if !setup_open && !self.agent.setup_open() {
+                    self.window_keys(&ctx);
+                }
             })
         }) {
             self.session.set_replaying(false);

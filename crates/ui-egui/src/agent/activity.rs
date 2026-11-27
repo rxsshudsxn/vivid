@@ -61,6 +61,10 @@ impl Default for Activity {
 }
 
 impl Activity {
+    pub(super) fn is_empty(&self) -> bool {
+        self.recent.is_empty()
+    }
+
     pub(crate) fn has_group(&self) -> bool {
         self.recent.iter().any(|r| r.group.is_some())
     }

@@ -25,12 +25,12 @@ Build the macOS bundle with `cargo xtask bundle`. Its CLI is `dist/Vivid.app/Con
 
 ### Connect to an open macOS drawing
 
-1. Open the drawing and choose **Agent** in the toolbar. Choose a folder to grant the client read and write access, then choose **Enable local connection**.
-2. Choose **Copy Codex setup** and run the copied command to register the bundled CLI with Codex. It contains the current loopback port, the two file scopes and a path to the local credential file. Start a Codex session with that registration. **Waiting for a client** changes to **Codex connected** when the client initializes and reports its presence.
+1. Open the drawing and choose **Connect Agent** at the far right of the toolbar. In the centred dialog, choose the artwork folder that Vivid may share and select **Start sharing**.
+2. With **Codex** selected, choose **Add to Codex**. This registers the bundled CLI as the local `vivid` server for this window. Open a new Codex chat to load the registration. **Waiting for a client** changes to **Codex connected** when Codex initializes. For a terminal installation, open **Manual setup** and choose **Copy command**. For another stdio MCP client, **Other MCP clients** provides the executable, arguments and credential-file reference as JSON.
 3. Ask Codex to inspect the drawing, move a named vector path and show the change for review. The client calls `doc_inspect`, finds the path ID and passes the returned `reviewTarget` unchanged to `review_path_move` with `id`, `dx` and `dy`. If the drawing, revision or artboard changed, inspect again before proposing the move.
 4. The panel shows the path name and the top-left of its geometric bounds before and after the move, in document units. Choose **Select path** to locate it or **Undo move** to restore its position. A subsequent document edit disables the earlier review’s Undo button. Native Undo and Redo use the document’s normal history.
 
-**Stop sharing** disconnects this window. A new listener can have a different port. Copy its new setup command before reconnecting. The current instance retains its original folder scope. Start a new instance to share a different folder. The detailed review currently covers `review_path_move`. Other editing tools use their existing result and history behaviour.
+**Stop sharing** disconnects this window. A new listener can have a different port. Register the new connection before reconnecting. The current instance retains its original folder scope. Start a new instance to share a different folder. The detailed review currently covers `review_path_move`. Other editing tools use their existing result and history behaviour.
 
 ### Activity, interruptions and undo
 

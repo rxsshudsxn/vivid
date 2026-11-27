@@ -42,7 +42,7 @@ VIVID_CONFIG_DIR="$PWD/target/m3-review/profile" dist/Vivid.app/Contents/MacOS/V
   --new-instance "$PWD/target/m3-review/artwork/Studio proof.vivid"
 ```
 
-Choose **Agent**, enable the connection for the artwork folder and register Codex using **Copy Codex setup**. In a Codex session using the live server, ask “Inspect this drawing. Move the path named Signal stripe 16 units right, keep its vertical position, and show the move for review.” The inspector provides the current target. Reusing an earlier target after an edit produces a stale-target error. The native review should show `(441, 82) → (457, 82)`. Select the path, choose **Undo move** and use Edit → Redo to repeat it. [MCP setup and tool contract](../../mcp.md)
+Choose **Connect Agent**, select the artwork folder, choose **Start sharing**, then **Add to Codex**. In a Codex session using the live server, ask “Inspect this drawing. Move the path named Signal stripe 16 units right, keep its vertical position, and show the move for review.” The inspector provides the current target. Reusing an earlier target after an edit produces a stale-target error. The native review should show `(441, 82) → (457, 82)`. Select the path, choose **Undo move** and use Edit → Redo to repeat it. [MCP setup and tool contract](../../mcp.md)
 
 ### Regression checks
 
@@ -128,3 +128,17 @@ On the unlocked Mac, the packaged app from `84a37d157a` opened a disposable copy
 Both images are 2880 × 1800 native window captures with matching accessibility-tree observations from the same run. The saved source retained its original checksum. Sharing was stopped and the temporary credential was removed.
 
 The full workspace suite and private Illustrator corpus were outside this agent-workflow run. Operator milestone acceptance remains open.
+
+### Connection dialog revision, 27 November 2026
+
+The operator requested an outlined connection control at the far right of the toolbar and an on-demand, centred setup dialog. The supplied screenshots informed the placement and the sequence of choices. The plug drawing, interface text and implementation are Vivid’s own.
+
+**Connect Agent** opens setup in Design and Output. The person chooses the artwork folder and starts sharing. **Add to Codex** runs the installed Codex CLI on a worker thread to register this window as the local `vivid` MCP server. Manual setup and a copyable stdio configuration use the same executable, file scope and credential-file reference. **Copy prompt** provides a read-only way to check the live drawing. The connected toolbar control opens activity and path review.
+
+To reproduce the live check, open a disposable copy of the studio proof in the packaged app. Open **Connect Agent**, dismiss it with Escape and reopen it. Choose the proof folder, press **Start sharing**, then **Add to Codex**. Open a fresh Codex chat and ask it to inspect the drawing and move **Signal stripe** 16 units to the right. Choose **View activity** and **Undo move**. The stripe moved from x = 441 to 457 and returned to 441. **Connection setup** reopened the dialog, where **Stop sharing** closed access.
+
+The test used separate Vivid and Codex profiles. Opening setup alone created neither a credential nor a Codex entry. After registration, the entry referenced the bundled CLI, the actual loopback port, the chosen read and write folder and the credential file. A fresh Codex session authenticated and read the open drawing. Generic stdio clients have a copyable configuration. Codex was the client exercised end to end.
+
+All 41 selected UI tests passed (`cargo test --locked --lib -p vectorcraft-ui-egui -- agent:: panel_docking:: tests::nativemenu:: workspaces::`). The dialog regression opens setup with Space, checks that sharing still requires a separate action, checks the footer spacing on a tall window and verifies that Escape returns keyboard focus to **Connect Agent**. The affected-crate all-target Clippy run reported 42 distinct warning and source-file pairs, all present in the preceding M3 run. This revision used targeted tests and the packaged desktop flow. The full workspace suite was last assessed separately.
+
+The final release bundle placed the toolbar button 12 pt from the window’s right edge, after Search. Both native window captures are 2880 × 1800. The Design accessibility tree exposed **Add to Codex**, **Manual setup** and **Done**. The Output tree exposed **Other MCP clients**, **Copy MCP configuration** and **Done**. The completed run stopped sharing and removed its temporary credential. [Design · Codex setup](../media/m3-connect-agent.png) · [Output · Other MCP clients](../media/m3-connect-agent-dark.png)

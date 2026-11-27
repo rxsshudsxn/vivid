@@ -155,7 +155,7 @@ pub(crate) fn command_input(app: &VectorcraftApp) -> CommandInput {
 /// What the commands' gate reads: whether a file dialog is open or a shortcut is being recorded, and whether the app
 /// presents.
 fn gate_state(app: &VectorcraftApp) -> (bool, bool) {
-    (app.file_dialog_open() || recording_shortcut(app), app.ui.screen_mode == 3)
+    (app.file_dialog_open() || app.agent.setup_open() || recording_shortcut(app), app.ui.screen_mode == 3)
 }
 
 /// Whether `command` may run now: nothing while a file dialog is open or a shortcut is being recorded, and only

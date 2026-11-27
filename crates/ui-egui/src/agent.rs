@@ -1,5 +1,7 @@
 //! Local MCP presence and the most recent reviewable path move in this window.
 pub(crate) mod activity;
+mod connection_dialog;
+pub use connection_dialog::ConnectionSetup;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Weak};
@@ -22,7 +24,11 @@ use crate::VectorcraftApp;
 #[derive(Default)]
 pub struct AgentPanel {
     pub(crate) open: bool,
-    pub setup: Option<String>,
+    pub setup: Option<ConnectionSetup>,
+    dialog: connection_dialog::Dialog,
+    pub register_requested: bool,
+    pub registering: bool,
+    pub registered: bool,
     pub endpoint: Option<String>,
     pub error: Option<String>,
     pub start_folder: Option<String>,
@@ -36,9 +42,14 @@ pub struct AgentPanel {
 }
 
 impl AgentPanel {
+    pub(crate) fn setup_open(&self) -> bool {
+        self.dialog.open
+    }
+
     pub(crate) fn clear_connection(&mut self) {
         self.endpoint = None;
         self.setup = None;
+        self.registered = false;
         self.peers.clear();
     }
 }
@@ -147,22 +158,32 @@ pub(crate) fn button(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
     let label = match status {
         "Codex connected" => tl!("Agent · Codex"),
         "MCP client connected" => tl!("Agent · MCP"),
-        _ => tl!("Agent"),
+        _ => tl!("Connect Agent"),
     };
     let label =
         app.agent.activity.toolbar(ui.ctx()).map(|working| format!("{} · {}", tl!("Agent"), tl!(working))).unwrap_or_else(|| label.to_string());
-    if Button::new(label).variant(Variant::GHOST).tooltip(tl!(status)).show(ui).clicks > 0 {
-        app.agent.open = !app.agent.open;
-        if app.agent.open
-            && app.agent.folder.is_empty()
-            && let Some(folder) = app.session.active().and_then(|d| d.path.as_deref()).and_then(|p| Path::new(p).parent())
-        {
-            app.agent.folder = folder.to_string_lossy().into_owned();
+    let control = Button::new(label)
+        .icon(craft::ui::primitives::IconSpec::svg(craft::behavior::IconId::new("vivid-plug")))
+        .variant(Variant::SECONDARY)
+        .tooltip(tl!(status))
+        .show(ui);
+    if std::mem::take(&mut app.agent.dialog.restore_focus) {
+        control.response.request_focus();
+    }
+    if control.clicked() {
+        if matches!(status, "Codex connected" | "MCP client connected") {
+            app.agent.open = !app.agent.open;
+        } else {
+            connection_dialog::open(app);
         }
     }
 }
 
 pub(crate) fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
+    if app.agent.dialog.open {
+        connection_dialog::show(app, ctx);
+        return;
+    }
     if !app.agent.open {
         return;
     }
@@ -186,27 +207,8 @@ pub(crate) fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
             if app.channel.is_some() && ui.add_enabled(personal, egui::Button::new(tl!("Stop sharing"))).clicked() {
                 app.agent.stop_requested = true;
             }
-            if let Some(command) = &app.agent.setup {
-                if ui.button(tl!("Copy Codex setup")).clicked() {
-                    ctx.copy_text(command.clone());
-                }
-            } else if app.channel.is_none() {
-                let label = ui.label(tl!("Artwork folder for agent reads and writes"));
-                ui.text_edit_singleline(&mut app.agent.folder).labelled_by(label.id);
-                if ui.add_enabled(personal && !app.agent.starting, egui::Button::new(tl!("Choose folder…"))).clicked() {
-                    crate::file_asks::ask(app, craft::host::PickRequest::folder("agent"), crate::file_asks::Owner::Free, |app, picked| {
-                        if let Some(path) = picked.first_path().and_then(|p| p.into_os_string().into_string().ok()) {
-                            app.agent.folder = path;
-                        }
-                        Ok(Value::Null)
-                    });
-                }
-                let allowed = !app.agent.starting && !app.agent.folder.trim().is_empty() && personal;
-                if ui.add_enabled(allowed, egui::Button::new(tl!("Enable local connection"))).clicked() {
-                    app.agent.start_folder = Some(app.agent.folder.trim().to_owned());
-                    app.agent.starting = true;
-                    app.agent.error = None;
-                }
+            if ui.button(tl!("Connection setup")).clicked() {
+                connection_dialog::open(app);
             }
             if let Some(error) = &app.agent.error {
                 ui.label(error);

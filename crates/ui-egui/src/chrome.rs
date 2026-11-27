@@ -171,9 +171,6 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
 fn trailing(ui: &mut Ui, app: &mut VectorcraftApp) {
     let safe = vectorcraft_plugins::safe_mode::active();
     let focused = app.services.native_menu.is_some() && crate::workspaces::vivid_active(&app.ui);
-    if app.services.native_menu.is_some() {
-        crate::agent::button(app, ui);
-    }
     for t in Trailing::SHOWN.into_iter().filter(|t| safe || *t != Trailing::Safe) {
         if focused && !matches!(t, Trailing::Search | Trailing::Safe) {
             continue;
@@ -184,6 +181,9 @@ fn trailing(ui: &mut Ui, app: &mut VectorcraftApp) {
             }
             None => t.show(app, ui),
         }
+    }
+    if app.services.native_menu.is_some() {
+        crate::agent::button(app, ui);
     }
 }
 

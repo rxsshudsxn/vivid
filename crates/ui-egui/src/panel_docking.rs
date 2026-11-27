@@ -1417,6 +1417,7 @@ pub(crate) fn modal_window_up(app: &VectorcraftApp) -> bool {
     (!app.ui.palette_open && app.ui_ctx.as_ref().is_some_and(|ctx| any_open(ctx, OpenFilter::Modal)))
         || app.dialogs().is_some_and(|d| d.with(|h| h.shows_modal()))
         || crate::prefs_dialog::is_open(app)
+        || app.agent.setup_open()
         || app.shortcuts_dialog.is_some()
         || app.file_dialog_open()
 }
