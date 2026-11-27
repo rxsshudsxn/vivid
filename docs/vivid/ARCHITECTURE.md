@@ -19,7 +19,7 @@ The workspace declares its Rust packages and shared dependencies in [Cargo.toml]
 
 Design and Output read and edit the same `Document`. A production instance needs a persistent reference to its source, its placement and the parameters used to generate its output. A source rename or reorder must preserve that relationship. Duplication, deletion and undo need explicit link semantics. A preview cache may be discarded and rebuilt from the saved inputs. Switching workspaces must never bake a preview into the source artwork.
 
-M1 adopted the existing v4 file envelope for `.vivid`. M4 introduced a version 1 `vividCut` document extension containing a source node ID and an artboard ID. The engine resolves this in-place boundary for both preview and export. Separate production instances remain deferred. [Cut schema and command contract](milestones/M4_CUT.md#native-contract)
+M1 adopted the existing v4 file envelope for `.vivid`. M4 introduced a version 1 `vividCut` document extension containing a source node ID and an artboard ID. A clipping-boundary link uses version 2 and also stores the owning clipping group ID. The engine checks that the original mask still clips that group when resolving the boundary for preview and export. Separate production instances remain deferred. [Cut schema and command contract](milestones/M4_CUT.md#native-contract)
 
 Preserve supported VectorCraft and DrawCraft input, including resources and retained foreign data. A migration must be version-specific and testable. If an edit or save cannot faithfully represent artwork, identify the affected content and keep the original recoverable.
 

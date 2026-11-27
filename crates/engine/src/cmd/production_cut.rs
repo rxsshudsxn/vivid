@@ -19,6 +19,8 @@ struct Link {
     version: u32,
     source: NodeId,
     artboard: u32,
+    #[serde(default, rename = "clipGroup", skip_serializing_if = "Option::is_none")]
+    clip_group: Option<NodeId>,
 }
 
 fn issue(message: &str) -> EngineError {
@@ -29,7 +31,7 @@ fn link(doc: &Document) -> Result<Option<Link>> {
     let Some(raw) = doc.extra.get(KEY) else { return Ok(None) };
     let link: Link = serde_json::from_value(raw.clone())
         .map_err(|_| EngineError::Other("Unrecognised Cut settings. Open this file in a compatible Vivid version.".into()))?;
-    if link.version != 1 {
+    if !matches!((link.version, link.clip_group), (1, None) | (2, Some(_))) {
         return Err(issue("Unsupported Cut settings version. Open this file in a compatible Vivid version."));
     }
     Ok(Some(link))
@@ -44,9 +46,24 @@ pub struct Contour<'a> {
     pub path: &'a PathData,
     pub bounds: Rect,
     pub board: &'a Artboard,
+    pub clip_group: Option<NodeId>,
 }
 
-fn boundary(doc: &Document, id: NodeId) -> Result<(&Node, &PathData, Rect)> {
+/// The renderer clips a group's contents with its first child, including imported
+/// paths without a clipping flag. Keep both IDs so a replacement never retargets Cut.
+fn mask_id(doc: &Document, group: NodeId) -> Result<NodeId> {
+    let Some(NodeKind::Group { children, clip: true }) = doc.node(group).map(|n| &n.kind) else {
+        return Err(issue("Cut requires the original clipping group. Select a clipping group or restore it with Undo."));
+    };
+    children.first().map(|mask| mask.id).ok_or_else(|| issue("The clipping group has no mask."))
+}
+
+fn boundary(doc: &Document, id: NodeId, clip_group: Option<NodeId>) -> Result<(&Node, &PathData, Rect)> {
+    if let Some(group) = clip_group
+        && mask_id(doc, group)? != id
+    {
+        return Err(issue("The linked clipping mask was removed or replaced. Undo the change or unlink the contour."));
+    }
     let path = doc.index_path(id).ok_or_else(|| issue("Cut source is missing. Undo its deletion or unlink the contour."))?;
     let mut children = &doc.layers;
     for (i, index) in path.iter().enumerate() {
@@ -72,9 +89,12 @@ fn boundary(doc: &Document, id: NodeId) -> Result<(&Node, &PathData, Rect)> {
             return Err(issue("Cut requires visible geometry without masks or appearance effects."));
         }
         if i + 1 == path.len() {
-            let NodeKind::Path { path, guide: false, clipping: false, .. } = &n.kind else {
+            let NodeKind::Path { path, guide: false, clipping, .. } = &n.kind else {
                 return Err(issue("Select one native closed path for Cut."));
             };
+            if *clipping && clip_group.is_none() {
+                return Err(issue("Select the clipping group and choose Use clipping boundary."));
+            }
             let [sub] = path.subpaths.as_slice() else {
                 return Err(issue("Cut supports one continuous outline. Separate holes and compound paths require review."));
             };
@@ -93,7 +113,12 @@ fn boundary(doc: &Document, id: NodeId) -> Result<(&Node, &PathData, Rect)> {
         children = match &n.kind {
             NodeKind::Layer { children, clip: false, printable: true, template: false, .. } => children,
             NodeKind::Group { children, clip: false } if !n.is_compound_shape() => children,
-            _ => return Err(issue("Cut requires a path in a printable layer or ordinary group, outside clipping and live objects.")),
+            NodeKind::Group { children, clip: true }
+                if clip_group.is_some() && !n.is_compound_shape() && (clip_group == Some(n.id) || path[i + 1] != 0) =>
+            {
+                children
+            }
+            _ => return Err(issue("Select a closed path outside clipped artwork, or select its clipping group and choose Use clipping boundary.")),
         };
     }
     Err(issue("Cut source is missing."))
@@ -101,22 +126,22 @@ fn boundary(doc: &Document, id: NodeId) -> Result<(&Node, &PathData, Rect)> {
 
 pub fn resolve(doc: &Document) -> Result<Contour<'_>> {
     let link = link(doc)?.ok_or_else(|| issue("Select a closed path and link its cut contour."))?;
-    let (source, path, bounds) = boundary(doc, link.source)?;
+    let (source, path, bounds) = boundary(doc, link.source, link.clip_group)?;
     let board = doc.artboards.iter().find(|a| a.id == link.artboard).ok_or_else(|| issue("The linked cut artboard is missing."))?;
     if !board.rect.contains_rect(bounds) {
         return Err(issue("The cut contour extends beyond its linked artboard."));
     }
-    Ok(Contour { source, path, bounds, board })
+    Ok(Contour { source, path, bounds, board, clip_group: link.clip_group })
 }
 
-fn attach(s: &mut Session, p: &Value) -> Result<Value> {
+fn attach(s: &mut Session, p: &Value, use_mask: bool) -> Result<Value> {
     let st = s.doc()?;
     if link(&st.doc)?.is_some() {
         return Err(issue("Unlink the existing cut contour before choosing another source."));
     }
-    let [source] = st.selection.objects.as_slice() else { return Err(issue("Select exactly one boundary path.")) };
-    let source = *source;
-    let (_, _, bounds) = boundary(&st.doc, source)?;
+    let [selected] = st.selection.objects.as_slice() else { return Err(issue("Select exactly one cut boundary.")) };
+    let (source, clip_group) = if use_mask { (mask_id(&st.doc, *selected)?, Some(*selected)) } else { (*selected, None) };
+    let (_, _, bounds) = boundary(&st.doc, source, clip_group)?;
     let board = if let Some(value) = p.get("artboard") {
         let i = value.as_u64().and_then(|i| usize::try_from(i).ok()).ok_or_else(|| issue("Give a zero-based artboard index."))?;
         st.doc.artboards.get(i).filter(|a| a.rect.contains_rect(bounds)).ok_or_else(|| issue("The boundary must fit inside the chosen artboard."))?
@@ -128,7 +153,7 @@ fn attach(s: &mut Session, p: &Value) -> Result<Value> {
         }
         board
     };
-    let value = json!(Link { version: 1, source, artboard: board.id });
+    let value = json!(Link { version: if use_mask { 2 } else { 1 }, source, artboard: board.id, clip_group });
     s.edit("Link cut contour", |doc, _| {
         doc.extra.insert(KEY.into(), value.clone());
         Ok(())
@@ -150,9 +175,11 @@ fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
         return Ok(json!({"linked":false}));
     }
     let c = resolve(doc)?;
-    Ok(
-        json!({"linked":true,"source":c.source.id,"name":c.source.name,"artboard":c.board.id,"ink":INK,"bounds":c.bounds,"d":c.path.to_bezpath().to_svg()}),
-    )
+    let mut info = json!({"linked":true,"source":c.source.id,"name":c.source.name,"artboard":c.board.id,"ink":INK,"bounds":c.bounds,"d":c.path.to_bezpath().to_svg()});
+    if let Some(group) = c.clip_group {
+        info["clipGroup"] = json!(group);
+    }
+    Ok(info)
 }
 
 /// Encode one snapshot. The PDF holds one spot stroke on the source artboard.
@@ -205,7 +232,18 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!("cut.link", "Link cut contour", [], None, "{artboard?: zero-based index} link the selected closed path in place", has_doc, attach),
+        cmd!("cut.link", "Link cut contour", [], None, "{artboard?: zero-based index} link the selected closed path in place", has_doc, |s, p| {
+            attach(s, p, false)
+        }),
+        cmd!(
+            "cut.linkClippingBoundary",
+            "Use clipping boundary",
+            [],
+            None,
+            "{artboard?: zero-based index} link the selected clipping group’s native mask in place",
+            has_doc,
+            |s, p| attach(s, p, true)
+        ),
         cmd!("cut.unlink", "Unlink cut contour", [], None, "{} remove the production link and keep the artwork", has_doc, unlink),
         cmd!(query "cut.inspect","Inspect cut contour",[],None,"{} read current source, artboard, bounds and centreline in points",has_doc,inspect),
         cmd!(query "cut.export","Export cut plate",[],None,"{path: PDF filename} write one full-scale named spot plate",has_doc,export),

@@ -97,3 +97,80 @@ fn plate_follows_artboard_and_uses_its_own_physical_origin() {
     assert_eq!(bounds, original);
     assert_eq!(imported.artboards[0].rect.size(), placed.board.rect.size());
 }
+
+/// The coloured content intentionally crosses both sides of the mask.
+fn clipped_drawing(mask_d: &str) -> (Session, Value, Value, Value) {
+    let (mut s, art) = drawing("M2 5L176 5L176 103L2 103Z");
+    let mask = s.execute("path.create", &json!({"d":mask_d})).unwrap()["id"].clone();
+    s.execute("select.set", &json!({"ids":[art,mask]})).unwrap();
+    let group = s.execute("object.clippingMask.make", &json!({})).unwrap()["id"].clone();
+    (s, group, mask, art)
+}
+
+#[test]
+fn clipping_link_follows_only_the_mask_and_preserves_the_full_clipped_art() {
+    use vectorcraft_doc::NodeId;
+    let (mut s, group, mask, art) = clipped_drawing(SLOTTED);
+    let art_id = NodeId(art.as_u64().unwrap());
+    let original = s.doc().unwrap().doc.clone();
+    assert!(s.execute("cut.link", &json!({})).is_err());
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    assert_eq!(original.layers, s.doc().unwrap().doc.layers);
+    let before = s.execute("cut.inspect", &json!({})).unwrap();
+    assert_eq!(before["source"], mask);
+    assert_eq!(before["clipGroup"], group);
+    s.execute("select.anchors", &json!({"id":mask,"anchors":[[0,5],[0,6]]})).unwrap();
+    s.execute("path.moveAnchors", &json!({"dx":-30,"dy":0})).unwrap();
+    let after = s.execute("cut.inspect", &json!({})).unwrap();
+    assert_ne!(before["d"], after["d"]);
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(before, s.execute("cut.inspect", &json!({})).unwrap());
+    s.execute("edit.redo", &json!({})).unwrap();
+    let saved = vectorcraft_format::save_file(&s.doc().unwrap().doc);
+    let mut reopened = Session::new();
+    reopened.add_document(vectorcraft_format::load(&saved).unwrap(), None);
+    assert_eq!(after, reopened.execute("cut.inspect", &json!({})).unwrap());
+    let plate = production_cut::plate(&reopened.doc().unwrap().doc).unwrap();
+    let imported = vectorcraft_pdf::import(&plate).unwrap();
+    let source = production_cut::resolve(&reopened.doc().unwrap().doc).unwrap();
+    assert_eq!(imported.layers[0].geometric_bounds(), Some(source.bounds));
+    assert!(!source.bounds.contains_rect(original.node(art_id).unwrap().geometric_bounds().unwrap()));
+    assert_eq!(original.node(art_id), reopened.doc().unwrap().doc.node(art_id));
+    reopened.execute("select.set", &json!({"ids":[group]})).unwrap();
+    reopened.execute("object.clippingMask.release", &json!({})).unwrap();
+    assert!(production_cut::plate(&reopened.doc().unwrap().doc).is_err());
+    assert_eq!(original.node(art_id), reopened.doc().unwrap().doc.node(art_id));
+    reopened.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(after, reopened.execute("cut.inspect", &json!({})).unwrap());
+}
+
+#[test]
+fn replaced_and_unsupported_clipping_masks_never_become_cut_outlines() {
+    use vectorcraft_doc::NodeId;
+    let (mut s, group, _, _) = clipped_drawing(SLOTTED);
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    // An importer or layer reorder can change which child the renderer uses.
+    let doc = Arc::make_mut(&mut s.doc_mut().unwrap().doc);
+    let children = doc.children_mut(Some(NodeId(group.as_u64().unwrap()))).unwrap();
+    children.swap(0, 1);
+    assert!(production_cut::plate(doc).is_err());
+    s.execute("cut.unlink", &json!({})).unwrap();
+    let (mut s, _, _, _) = clipped_drawing("M10 10L90 10L90 90ZM30 20L40 20L40 30Z");
+    let original = s.doc().unwrap().doc.clone();
+    assert!(s.execute("cut.linkClippingBoundary", &json!({})).is_err());
+    assert!(Arc::ptr_eq(&original, &s.doc().unwrap().doc));
+}
+
+#[test]
+fn nested_group_links_to_its_own_mask_inside_clipped_content() {
+    let (mut s, inner, mask, _) = clipped_drawing(SLOTTED);
+    let outer_mask = s.execute("path.create", &json!({"d":"M30 30L100 30L100 65L30 65Z"})).unwrap()["id"].clone();
+    s.execute("select.set", &json!({"ids":[inner,outer_mask]})).unwrap();
+    s.execute("object.clippingMask.make", &json!({})).unwrap();
+    s.execute("select.set", &json!({"ids":[inner]})).unwrap();
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    let linked = s.execute("cut.inspect", &json!({})).unwrap();
+    assert_eq!(linked["source"], mask);
+    assert_eq!(linked["clipGroup"], inner);
+    assert!(linked["bounds"]["x1"].as_f64().unwrap() > 100.0);
+}

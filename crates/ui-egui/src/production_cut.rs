@@ -6,7 +6,7 @@ use craft::ui::display::Text;
 use egui::{Context, Ui};
 use serde_json::{Value, json};
 use std::sync::{Arc, Weak};
-use vectorcraft_doc::Document;
+use vectorcraft_doc::{Document, NodeKind};
 use vectorcraft_engine::cmd::{
     fileio::progress::{self, Progress},
     production_cut as cut,
@@ -55,9 +55,12 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     let mut action = None;
     match preview(app, ui.ctx()) {
         None => {
-            if Button::new(tl!("Link selected boundary")).show(ui).clicked() {
+            let group = app.session.active().is_some_and(|st| matches!(st.selection.objects.as_slice(), [id] if st.doc.node(*id).is_some_and(|n| matches!(n.kind, NodeKind::Group { clip: true, .. }))));
+            let (label, command) =
+                if group { (tl!("Use clipping boundary"), "cut.linkClippingBoundary") } else { (tl!("Link selected boundary"), "cut.link") };
+            if Button::new(label).show(ui).clicked() {
                 let params = app.view().map_or(json!({}), |v| json!({"artboard":v.artboard}));
-                action = Some(("cut.link", params));
+                action = Some((command, params));
             }
         }
         Some(result) => {

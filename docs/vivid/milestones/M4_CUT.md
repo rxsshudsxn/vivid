@@ -6,7 +6,7 @@ The operator accepted M3 and authorised M4 on 27 November 2026. The milestone br
 
 A designer selects the boundary to manufacture, switches to Output and previews its cut centreline at physical size. Editing the original must update the cut, including after saving and reopening. The exported plate must preserve the preview’s curves and scale.
 
-The proposed first input is a single explicitly selected, closed native path with line or cubic segments. An opening onto the outside edge can be part of that closed outline. Open centreline paths, interior holes represented by separate subpaths, clip groups and compound objects need explicit handling before they can be accepted. Never close a gap, trace visible pixels or choose the bounding rectangle as a substitute.
+The first supported contour is a single closed native path with line or cubic segments, selected directly or as a clipping group’s mask. An opening onto the outside edge can be part of that closed outline. Open centreline paths, interior holes represented by separate subpaths and compound objects remain outside this scope. Never close a gap, trace visible pixels or choose the bounding rectangle as a substitute.
 
 **Placement decision.** The operator chose one contour linked in place to the selected boundary. Separate Production Panels and their placement, duplication and sheet-assignment rules are deferred. [Decision record](../DECISIONS.md)
 
@@ -60,31 +60,55 @@ The macOS accessibility tree reported **Slotted panel · 144 × 72 pt**, then **
 
 The background desktop export wrote one page. pypdf found one stroke, a 0.25 pt line width, a named `/Separation /CutContour` with a CMYK alternate and tint 1. Poppler recovered the expected lines, closing edge and cubic controls with **0 pt (0 mm)** coordinate difference on this fixture. Ghostscript at 288 dpi produced four blank CMYK process plates and a nonblank CutContour plate. Neither printed stripe appeared on the cut plate. Headless MCP re-linked and exported the same source, and refused a destination outside its write root. The bundled CLI reopened the edited native file and exported its current contour.
 
+## Clipping boundary review
+
+In Output, select **Printed panel** and choose **Use clipping boundary**. The cut source is **Panel mask** (node 5), the first child of group 6. The other three children form the printed artwork. Removing a mask or changing which child clips the group invalidates the link. The previous native path workflow remains available when a path is selected.
+
+In the packaged macOS app, moving the two right-hand mask anchors from x = 162 to x = 132 pt changed the Output contour from **144 × 72 pt** to **114 × 72 pt**. The slot and left edge stayed in place. The accessibility tree reported both dimensions. At the same zoom, the teal right edge moved 271 screen pixels while its top, left and bottom coordinates stayed fixed. To repeat the edit in reverse, open a copy of the edited fixture, direct-select the two right-hand anchors and move them 30 pt right. Return to Output to see the original width. To inspect the full field and bands, release the clipping mask on the copy and then undo.
+
+[Before mask edit](../media/m4-mask-before.png) · [After mask edit](../media/m4-mask-after.png) · [Artwork revealed by releasing the mask](../media/m4-mask-released.png) · [Edited cut plate](../media/m4-mask-plate.pdf) · [Editable proof](../media/m4-clipped-panel.vivid)
+
+After save, close and reopen, all three printed paths matched their complete original native nodes, including geometry and appearance. Releasing the mask exposed both diagonal bands across the former right and left edges and the field inside the former slot. The release capture omits the bottom status bar containing the local file path. Cut disabled export and produced no plate while the link was broken. Undo restored the link to group 6 and mask 5.
+
+The desktop, bundled CLI and headless MCP produced matching PDF page boxes, painting operations and spot colour spaces. The desktop plate has one 180 × 108 pt page and one 0.25 pt stroke in the named `CutContour` separation. Poppler recovered every line endpoint and cubic control point at the expected coordinate (0 pt difference). Ghostscript at 288 dpi found ink on the spot plate only. The inherited PDF creator and producer metadata say VectorCraft. Physical cutter output remains unverified.
+
+To re-export the saved mask link and examine its geometry independently:
+
+```sh
+mkdir -p target/m4-clip-proof
+dist/Vivid.app/Contents/MacOS/vivid-cli --safe-mode run --in docs/vivid/media/m4-clipped-panel.vivid \
+  --cmd cut.inspect --cmd cut.export --params '{"path":"target/m4-clip-proof/mask.pdf"}'
+pdftocairo -svg target/m4-clip-proof/mask.pdf target/m4-clip-proof/mask.svg
+gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=tiffsep -r288 \
+  -sOutputFile=target/m4-clip-proof/plate-%d.tif target/m4-clip-proof/mask.pdf
+```
+
 ## Using Cut
 
-1. Select a single closed path in the drawing. Choose **Output** and open the **Preflight** tab.
-2. Choose **Link selected boundary**. The teal line shows the tool centreline. The panel identifies the source and gives its dimensions in the drawing’s units.
-3. Edit the source in Design. Return to Output to see the revised outline. **Unlink contour** removes the link and preserves the source artwork. Both linking and unlinking take one undo step.
+1. Select one closed path or one clipping group. Choose **Output** and open the **Preflight** tab.
+2. For a path, choose **Link selected boundary**. For a clipping group, choose **Use clipping boundary**. The teal line shows the tool centreline. The panel identifies the source and gives its dimensions in the drawing’s units.
+3. Edit the source in Design. For a clipping group, edit the original mask’s anchors. Return to Output to see the revised outline. **Unlink contour** removes the link and preserves the source artwork. Both linking and unlinking take one undo step.
 4. Choose **Export cut plate…** and give the plate its own PDF filename. The result contains one stroked spot separation on a page the size of the linked artboard. The stroke is 0.25 pt, centred on the path. Machine interpretation of the ink name and cutting tolerances require a cutter-specific test.
 
 ## Native contract
 
-The version 4 native envelope retains its existing format. A document extension named `vividCut` contains `version: 1`, the document-local source node ID and the stable artboard ID. Existing documents without the extension open without a cut link. An unknown version or additional field makes Cut report an incompatibility. The native document retains the original extension on save. There is no second editable copy of the geometry.
+The version 4 native envelope retains its existing format. A document extension named `vividCut` contains `version: 1`, the document-local source node ID and the stable artboard ID. The **Use clipping boundary** command writes version 2 with the mask ID as `source` and the group ID as `clipGroup`. Opening a version 1 path link needs no conversion. Existing documents without the extension open without a cut link. An unknown version or additional field makes Cut report an incompatibility. The native document retains the original extension on save. There is no second editable copy of the geometry.
 
-The link survives source renames and follows the physical coordinates of transformed paths. A duplicate gets its own ID. A missing source, hidden ancestor, missing artboard or contour outside the linked artboard stops plate generation. Undo can restore the source. Unlinking is also available for a broken version 1 link. Link creation refuses ambiguous artboard ownership unless the caller supplies the artboard index. The panel supplies its active artboard.
+The link survives source renames and follows the physical coordinates of transformed paths. A duplicate gets its own ID. A missing source, hidden ancestor, missing artboard or contour outside the linked artboard stops plate generation. Undo can restore the source. Unlinking is available for a broken link in either supported version. Releasing the group, removing its mask or replacing the first child invalidates a clipping link. Undo can restore the relationship. Link creation refuses ambiguous artboard ownership unless the caller supplies the artboard index. The panel supplies its active artboard.
 
 Both the preview and PDF use the same resolved centreline. A standalone plate is assembled from an immutable source snapshot, with one `CutContour` spot stroke. The PDF uses a cyan alternate for composite preview. Ordinary artwork, crop marks, fills and other process colours are excluded. Desktop encoding runs on the background export worker and participates in export cancellation. File access uses the existing automation roots and atomic file writer.
 
 | Registered command | Behaviour |
 | --- | --- |
 | `cut.link` | Link the current selection. Optional `artboard` is a zero-based index. |
+| `cut.linkClippingBoundary` | Link the selected clipping group to its current native mask. Accepts the same optional artboard index. |
 | `cut.inspect` | Report the source identity, current name, artboard identity, bounds in pt, spot ink and SVG path in document coordinates. |
 | `cut.unlink` | Remove the production reference from the document. |
 | `cut.export` | Write the current artboard’s cut plate to `path`. The desktop button opens a native save dialog. |
 
 ## Scope limits
 
-One linked outline per document. Native lines and cubic curves, including a slot that opens into the outer edge, can form that outline. Multiple subpaths, compound or clipping groups, masks, effects, paths outside printable layers and open paths are refused. The export checks for crossings with the engine’s bounded path intersection routine. Each permitted path must have at least three anchors and enclose an area. Independent holes and multi-decal jobs such as the full D07 sheet still need a later production workflow. M4 supplies a digital plate proof.
+One linked outline per document. Native lines and cubic curves, including a slot that opens into the outer edge, can form that outline. For a clipping group, Cut follows the complete native mask of that specific group, including when the group is nested inside another group’s clipped contents. The chosen mask must be a single closed path. Compound or multiple-subpath masks, image or text masks, opacity masks, effects, paths outside printable layers and open paths are refused. The export checks for crossings with the engine’s bounded path intersection routine. Each permitted path must have at least three anchors and enclose an area. Independent holes and multi-decal jobs such as the full D07 sheet still need a later production workflow. M4 supplies a digital plate proof.
 
 ## Repeat the digital proof
 
@@ -111,6 +135,13 @@ Select **Output** to inspect the linked drawing. In the independent SVG, the eig
 The intersection check detects crossings within the inherited path solver’s tolerance. Coincident runs and general cutter constraints such as minimum feature size, kerf, material thickness and device registration are outside this digital proof. Inspect a candidate outline for retraced sections before sending it to a cutter.
 
 ## Regression and quality checks
+
+The clipping-boundary follow-up passed 19 engine and 19 UI tests. These covered direct mask editing, masked artwork outside the cut, release and replacement, nested clipping groups, mask eligibility, native reopen, cut export and the Preflight workspace. The three new mask regressions are in the engine suite. The full native-format and MCP libraries passed again (43 and 186 tests). All-target Clippy reported the same 43 distinct diagnostic and source-file pairs as the first M4 run.
+
+```sh
+cargo test --locked --lib -p vectorcraft-engine -p vectorcraft-ui-egui -- \
+  production_cut tests::clip:: tests::clippaint:: every_command_is_reviewed panels::preflight:: workspaces::
+```
 
 The targeted engine run passed all 64 Cut, command-registry review and recovery tests. Four new regressions cover source edits, duplication, native and recovery persistence, deletion, undo and redo, unsupported topology, future metadata, cancellation, protection of the opened source and rebasing a moved artboard to page coordinates. The translated-artboard test reimports the generated PDF and compares the geometric bounds and sheet dimensions.
 
