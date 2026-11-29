@@ -231,21 +231,27 @@ pub fn plate(doc: &Document) -> Result<Vec<u8>> {
     }
     let mut plate = Document::new_with_mode(c.board.rect.width(), c.board.rect.height(), ColorMode::Cmyk);
     plate.artboards[0].rect = c.board.rect;
-    let color = Color::cmyk(1.0, 0.0, 0.0, 0.0);
-    plate.swatches.push(Swatch { name: INK.into(), paint: Paint::solid(color), global: true, spot: true });
-    let stroke = Paint::Solid { color, swatch: Some(INK.into()), tint: 1.0 };
-    let node = Node::path(plate.alloc_id(), c.path.clone(), Appearance::basic(Paint::None, stroke, 0.25));
+    let (swatch, appearance) = cut_ink();
+    plate.swatches.push(swatch);
+    let node = Node::path(plate.alloc_id(), c.path.clone(), appearance);
     plate.insert(Some(plate.layers[0].id), 0, node)?;
     let bytes = vectorcraft_pdf::export(&plate, &Default::default()).map_err(|e| EngineError::Other(e.to_string()))?;
     cancel::check()?;
     Ok(bytes)
 }
 
+pub(super) fn cut_ink() -> (Swatch, Appearance) {
+    let color = Color::cmyk(1.0, 0.0, 0.0, 0.0);
+    let swatch = Swatch { name: INK.into(), paint: Paint::solid(color), global: true, spot: true };
+    let stroke = Paint::Solid { color, swatch: Some(INK.into()), tint: 1.0 };
+    (swatch, Appearance::basic(Paint::None, stroke, 0.25))
+}
+
 pub fn check_destination(path: &str, state: &crate::DocState) -> Result<()> {
     use std::path::Path;
     let target = Path::new(path);
     if !target.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
-        return Err(issue("Choose a PDF file for the cut plate."));
+        return Err(issue("Choose a PDF destination."));
     }
     let resolved = target.canonicalize().ok();
     let sources = [&state.path, &state.links_from, &state.imported_from];
@@ -254,7 +260,7 @@ pub fn check_destination(path: &str, state: &crate::DocState) -> Result<()> {
         .filter_map(|source| source.as_deref())
         .any(|source| target == Path::new(source) || resolved.as_ref().is_some_and(|p| Path::new(source).canonicalize().ok().as_ref() == Some(p)))
     {
-        return Err(issue("Choose a cut plate filename separate from the source artwork."));
+        return Err(issue("Choose a PDF filename separate from the source artwork."));
     }
     Ok(())
 }

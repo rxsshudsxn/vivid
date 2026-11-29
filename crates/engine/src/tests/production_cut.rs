@@ -292,3 +292,45 @@ fn nested_copies_reflow_without_replacing_the_source_and_restore_on_undo_and_reo
     s.execute("edit.undo", &json!({})).unwrap();
     assert_eq!(empty, s.execute("nest.inspect", &json!({})).unwrap());
 }
+
+#[test]
+fn full_sheet_pdf_places_one_cut_per_copy_and_preserves_destination_on_incomplete_layout() {
+    use crate::cmd::production_nest;
+    use vectorcraft_color::Paint;
+    use vectorcraft_doc::Unit;
+    let input = include_bytes!("../../../../docs/vivid/media/m6-nested-sheet.vivid");
+    let mut session = Session::new();
+    session.add_document(vectorcraft_format::load(input).unwrap(), None);
+    let source = session.doc().unwrap().doc.clone();
+    let layout = production_nest::layout(&source).unwrap();
+    let trim = production_cut::resolve(&source).unwrap().bounds;
+    let dir = vectorcraft_testkit::TempDir::new("vivid-sheet-pdf");
+    let path = dir.join("sheet.pdf");
+    let args = json!({"path":path});
+    session.execute("nest.export", &args).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let pdf = vectorcraft_pdf::import(&bytes).unwrap();
+    assert_eq!(pdf.artboards.len(), 1);
+    let point = Unit::Millimeters.points();
+    assert!((pdf.artboards[0].rect.width() - layout.sheet.stock.width_mm * point).abs() < 0.01);
+    assert!((pdf.artboards[0].rect.height() - layout.sheet.stock.height_mm * point).abs() < 0.01);
+    let mut cuts = Vec::new();
+    pdf.walk(|n| {
+        if matches!(n.appearance.stroke_paint(),Paint::Solid{swatch:Some(name),..} if name==production_cut::INK) {
+            cuts.push(n.geometric_bounds().unwrap());
+        }
+    });
+    assert_eq!(cuts.len(), layout.copies.len());
+    for p in &layout.copies {
+        let x = p.bounds.x0 + trim.x0 - layout.source_bounds.x0;
+        let y = p.bounds.y0 + trim.y0 - layout.source_bounds.y0;
+        assert!(cuts.iter().any(|b| (b.x0 - x).abs() < 0.02
+            && (b.y0 - y).abs() < 0.02
+            && (b.width() - trim.width()).abs() < 0.02
+            && (b.height() - trim.height()).abs() < 0.02));
+    }
+    assert!(Arc::ptr_eq(&source, &session.doc().unwrap().doc));
+    session.execute("nest.set", &json!({"marginMm":100})).unwrap();
+    assert!(session.execute("nest.export", &args).unwrap_err().to_string().contains("do not fit"));
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+}

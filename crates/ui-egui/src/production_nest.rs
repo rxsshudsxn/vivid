@@ -105,6 +105,9 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
                     run(app, "nest.set", json!({(key):arg}));
                 }
             }
+            if Button::new(tl!("Export sheet PDF…")).show(ui).clicked() {
+                run(app, "nest.export", json!({}));
+            }
             if Button::new(tl!("Remove sheet")).show(ui).clicked() {
                 run(app, "nest.remove", json!({}));
             }

@@ -1,5 +1,8 @@
 //! One saved, fixed-orientation repeat sheet. Copies are addressed by source link
 //! and one-based ordinal. Only stock settings and identities enter undo/native save.
+mod pdf;
+pub use pdf::sheet_pdf;
+
 use super::{CommandSpec, Result, Session, cmd, has_doc, production_bleed as bleed, production_cut as cut};
 use crate::EngineError;
 use serde::{Deserialize, Serialize};
@@ -174,6 +177,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             set
         ),
         cmd!(query "nest.inspect","Inspect nested sheet",[],None,"{} get sheet settings, per-copy envelopes in points and unplaced count",has_doc,|s,_| Ok(layout(&s.doc()?.doc)?.report())),
+        cmd!(query "nest.export","Export sheet PDF",[],None,"{path:PDF filename} export the complete nested sheet with printed bleed and the CutContour spot ink",has_doc,pdf::export),
         cmd!("nest.remove", "Remove nested sheet", [], None, "{} remove the stock settings and linked repeats", has_doc, |s, _| {
             if settings(&s.doc()?.doc)?.is_some() {
                 s.edit("Remove nested sheet", |doc, _| {

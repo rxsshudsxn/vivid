@@ -17,5 +17,6 @@ Initial direction recorded on 24 November 2026. Accepted entries express product
 | Accepted · M4 extension | Allow an explicit link to the selected clipping group’s native mask. | Compare the stored group and mask identities on every resolution. Content outside the mask remains editable, and releasing the mask invalidates the contour until restored or unlinked. |
 | Accepted · 29 November 2026 | Begin M5 with adjustable bleed from the linked clipping boundary and original exterior artwork. | Store the distance with the cut link. Output and the bleed PDF derive a temporary clipping mask. The original cut remains the trim reference. [M5 scope](milestones/M5_BLEED.md) |
 | Accepted · 29 November 2026 | Approve M5 and begin M6 with linked repeats of the panel on a sheet. | Keep one editable clipping group. Use its printable envelope for upright copies, spacing and sheet margins. [M6 scope](milestones/M6_NEST.md) |
+| Accepted · 29 November 2026 | Approve M6 and export its complete sheet with printed bleed and a named CutContour separation. | The M7 target is a single PDF/X-4 stock page with one overprinting vector stroke per placed panel. [Print target and verification](milestones/M7_SHEET_PDF.md) |
 
 When a decision changes, append its replacement with the date, rationale, affected milestones and any migration consequence. Keep the earlier entry traceable.

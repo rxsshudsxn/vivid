@@ -21,6 +21,8 @@ Design and Output read and edit the same `Document`. A production instance needs
 
 M1 adopted the existing v4 file envelope for `.vivid`. M4 introduced a version 1 `vividCut` document extension containing a source node ID and an artboard ID. A clipping-boundary link uses version 2 and also stores the owning clipping group ID. The engine checks that the original mask still clips that group when resolving the boundary for preview and export. M5 stores a positive distance in millimetres on version 3 of this link. Its disposable preview and print document use the same offset mask and coverage calculation. Setting the distance to zero restores the version 2 clipping link. M6 persists a version 1 `vividNest` repeat sheet with the original group, mask and artboard IDs. A copy is identified by its ordinal within that sheet. Its position follows from the current printable bounds and saved stock settings. [Linked sheet contract](milestones/M6_NEST.md) [Cut schema and command contract](milestones/M4_CUT.md#native-contract)
 
+M7 builds a disposable stock-sized print document from the M6 layout. It applies each placement translation to the isolated bleed artwork and to the original trim path. The native PDF/X-4 writer embeds the CMYK output intent and preserves the overprinting CutContour separation. [Full sheet PDF](milestones/M7_SHEET_PDF.md)
+
 Preserve supported VectorCraft and DrawCraft input, including resources and retained foreign data. A migration must be version-specific and testable. If an edit or save cannot faithfully represent artwork, identify the affected content and keep the original recoverable.
 
 ## Target command and job lifecycle

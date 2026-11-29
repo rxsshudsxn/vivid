@@ -1078,7 +1078,9 @@ fn run_ui_part10(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result
         }
         "nest.inspect" => crate::production_nest::inspect(app),
         "bleed.inspect" => crate::production_bleed::inspect(app),
-        "cut.export" | "bleed.export" => crate::production_cut::export(app, s("path"), id == "bleed.export"),
+        "cut.export" => crate::production_cut::export(app, s("path"), crate::production_cut::Export::Cut),
+        "bleed.export" => crate::production_cut::export(app, s("path"), crate::production_cut::Export::Bleed),
+        "nest.export" => crate::production_cut::export(app, s("path"), crate::production_cut::Export::Sheet),
         "file.exportAs" => io::export(app, s("format").as_deref(), s("path"), p),
         _ => return None,
     };
