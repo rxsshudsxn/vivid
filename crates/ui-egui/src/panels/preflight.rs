@@ -286,6 +286,7 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         return;
     }
     if app.ui.workspaces.set.current == crate::workspaces::OUTPUT {
+        crate::production_nest::controls(app, ui);
         crate::production_cut::controls(app, ui);
         crate::production_bleed::controls(app, ui);
         Divider::horizontal().show(ui);

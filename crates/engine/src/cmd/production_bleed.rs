@@ -65,6 +65,10 @@ pub fn prepare(doc: &Document) -> Result<Proof> {
     if mm == 0.0 {
         return Err(issue("Set a positive bleed distance on the linked clipping boundary."));
     }
+    prepare_panel(doc, mm)
+}
+
+pub(super) fn prepare_panel(doc: &Document, mm: f64) -> Result<Proof> {
     let cut = cut::resolve(doc)?;
     let group = cut.clip_group.ok_or_else(|| issue("Bleed needs a linked clipping boundary."))?;
     let ancestry = doc.ancestry(group).ok_or_else(|| issue("The linked clipping group is missing."))?;
@@ -86,8 +90,12 @@ pub fn prepare(doc: &Document) -> Result<Proof> {
     if crossings.iter().any(|list| !list.is_empty()) {
         return Err(issue("Bleed requires a boundary without self-crossings."));
     }
-    let expanded = ops::try_offset_path(cut.path, mm * Unit::Millimeters.points(), ops::Join::Round, 4.0)
-        .map_err(|_| issue("The bleed offset could not be calculated for this boundary."))?;
+    let expanded = if mm == 0.0 {
+        cut.path.clone()
+    } else {
+        ops::try_offset_path(cut.path, mm * Unit::Millimeters.points(), ops::Join::Round, 4.0)
+            .map_err(|_| issue("The bleed offset could not be calculated for this boundary."))?
+    };
     let bounds = expanded.bounds().ok_or_else(|| issue("The bleed offset produced no printable area."))?;
     if !cut.board.rect.contains_rect(bounds) {
         return Err(issue("The requested bleed extends beyond the linked artboard."));
@@ -116,24 +124,28 @@ pub fn prepare(doc: &Document) -> Result<Proof> {
     Ok(Proof { document: Arc::new(drawing), bounds, uncovered: missing.bounds(), group, board })
 }
 
-pub fn pdf(doc: &Document) -> Result<Vec<u8>> {
-    let proof = prepare(doc)?;
-    if proof.uncovered.is_some() {
-        return Err(issue("The printed artwork does not cover the requested bleed. Extend the artwork or reduce the distance."));
-    }
+pub(super) fn isolated_panel(mut drawing: Arc<Document>, group: NodeId) -> Result<Arc<Document>> {
     // Restrict this group export to its ancestors, retaining all native document resources.
-    let mut drawing = proof.document;
-    let drawing = Arc::make_mut(&mut drawing);
-    let path = drawing.index_path(proof.group).ok_or_else(|| issue("The linked group is missing."))?;
-    let mut nodes = &mut drawing.layers;
+    let doc = Arc::make_mut(&mut drawing);
+    let path = doc.index_path(group).ok_or_else(|| issue("The linked group is missing."))?;
+    let mut nodes = &mut doc.layers;
     for i in path {
         let only = nodes.get(i).cloned().ok_or_else(|| issue("The linked group is missing."))?;
         nodes.clear();
         nodes.push(only);
         nodes = Arc::make_mut(&mut nodes[0]).children_mut().ok_or_else(|| issue("The linked group is missing."))?;
     }
+    Ok(drawing)
+}
+
+pub fn pdf(doc: &Document) -> Result<Vec<u8>> {
+    let proof = prepare(doc)?;
+    if proof.uncovered.is_some() {
+        return Err(issue("The printed artwork does not cover the requested bleed. Extend the artwork or reduce the distance."));
+    }
+    let drawing = isolated_panel(proof.document, proof.group)?;
     let options = vectorcraft_pdf::PdfOptions { artboards: Some(vec![proof.board]), ..Default::default() };
-    let bytes = vectorcraft_pdf::export(drawing, &options).map_err(|e| EngineError::Other(e.to_string()))?;
+    let bytes = vectorcraft_pdf::export(&drawing, &options).map_err(|e| EngineError::Other(e.to_string()))?;
     cancel::check()?;
     Ok(bytes)
 }

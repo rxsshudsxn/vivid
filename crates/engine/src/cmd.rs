@@ -85,6 +85,7 @@ pub mod printpresets;
 pub mod printtiling;
 pub mod production_bleed;
 pub mod production_cut;
+pub mod production_nest;
 pub mod rasterfx;
 mod recolor;
 pub mod recovery;
@@ -408,6 +409,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(cut::specs());
         v.extend(production_cut::specs());
         v.extend(production_bleed::specs());
+        v.extend(production_nest::specs());
         v.extend(halftone::specs());
         v.extend(perspgrid::specs());
         v.extend(shortcutset::specs());

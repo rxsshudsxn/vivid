@@ -124,7 +124,9 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         ui.painter().rect_filled(full, 0.0, fill.egui());
         return;
     };
-    show_document(app, ui, win, BodyKind::Live);
+    if !crate::production_nest::canvas(app, ui) {
+        show_document(app, ui, win, BodyKind::Live);
+    }
 }
 
 /// What the body of one pass hands back to the host.

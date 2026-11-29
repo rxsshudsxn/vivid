@@ -235,3 +235,60 @@ fn incomplete_or_unsupported_bleed_preserves_existing_pdf_and_native_artwork() {
     s.execute("paint.setStroke", &json!({"ids":[art],"color":"#FF0000","width":2})).unwrap();
     assert!(production_bleed::pdf(&s.doc().unwrap().doc).is_err());
 }
+
+#[test]
+fn nested_copies_reflow_without_replacing_the_source_and_restore_on_undo_and_reopen() {
+    use crate::cmd::production_nest as nest;
+    use vectorcraft_doc::Unit;
+    let (mut s, group, mask, art) = clipped_drawing(SLOTTED);
+    s.execute("paint.setStroke", &json!({"ids":[art],"none":true})).unwrap();
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    s.execute("bleed.set", &json!({"mm":3})).unwrap();
+    let layers = s.doc().unwrap().doc.layers.clone();
+    s.execute("nest.set", &json!({"widthMm":170,"heightMm":105,"spacingMm":3,"marginMm":5,"quantity":8})).unwrap();
+    let original = s.doc().unwrap().doc.clone();
+    assert_eq!(layers, original.layers);
+    let before = nest::layout(&original).unwrap();
+    let pt = Unit::Millimeters.points();
+    let mut checked_gap = false;
+    for (i, placed) in before.copies.iter().enumerate() {
+        let b = placed.bounds;
+        assert!(b.x0 >= 5. * pt - 1e-8 && b.y0 >= 5. * pt - 1e-8 && 170. * pt - b.x1 >= 5. * pt - 1e-8 && 105. * pt - b.y1 >= 5. * pt - 1e-8);
+        for previous in &before.copies[..i] {
+            let p = previous.bounds;
+            let gap = (b.x0 - p.x1).max(p.x0 - b.x1).max(b.y0 - p.y1).max(p.y0 - b.y1);
+            assert!(gap >= 3. * pt - 1e-8);
+            checked_gap = true;
+        }
+    }
+    assert!(checked_gap && before.copies.len() < 8);
+    s.execute("select.anchors", &json!({"id":mask,"anchors":[[0,5],[0,6]]})).unwrap();
+    s.execute("path.moveAnchors", &json!({"dx":-32,"dy":0})).unwrap();
+    let after = s.execute("nest.inspect", &json!({})).unwrap();
+    assert!(after["placed"].as_u64().unwrap() > before.copies.len() as u64);
+    assert_eq!(after["settings"]["source"], mask);
+    assert_eq!(after["settings"]["group"], group);
+    assert_eq!(after["placements"][0]["copy"], before.copies[0].copy);
+    // A worker holding the old immutable snapshot still resolves exactly its old geometry.
+    assert_eq!(before.report(), nest::layout(&original).unwrap().report());
+    let mut reopened = Session::new();
+    reopened.add_document(vectorcraft_format::load(&vectorcraft_format::save_file(&s.doc().unwrap().doc)).unwrap(), None);
+    assert_eq!(after, reopened.execute("nest.inspect", &json!({})).unwrap());
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(before.report(), s.execute("nest.inspect", &json!({})).unwrap());
+    let token = cancel::CancelToken::new();
+    let stop = token.clone();
+    let sink = std::rc::Rc::new(move |_, _, _: &str| stop.cancel());
+    assert!(cancel::scope(&token, Some(sink), || nest::layout(&original)).is_err());
+    assert_eq!(before.report(), s.execute("nest.inspect", &json!({})).unwrap());
+    s.execute("nest.set", &json!({"marginMm":100})).unwrap();
+    let empty = s.execute("nest.inspect", &json!({})).unwrap();
+    assert_eq!(empty["placed"], 0);
+    assert_eq!(empty["unplaced"], 8);
+    assert!(s.execute("nest.set", &json!({"spacingMm":-1})).is_err());
+    assert_eq!(empty, s.execute("nest.inspect", &json!({})).unwrap());
+    s.execute("cut.unlink", &json!({})).unwrap();
+    assert!(s.execute("nest.inspect", &json!({})).is_err());
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(empty, s.execute("nest.inspect", &json!({})).unwrap());
+}
