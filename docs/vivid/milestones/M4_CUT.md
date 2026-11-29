@@ -2,6 +2,8 @@
 
 The operator accepted M3 and authorised M4 on 27 November 2026. The milestone branch is `codex/vivid-m4-cut`, based on `59c4a68e4301c0665ddbf75a6647c11c528c2fff`. The baseline check ran on Apple silicon, macOS 27.0.1 (26A434).
 
+The operator accepted M4 at `d442ebe7d7` on 29 November 2026.
+
 ## First cut workflow
 
 A designer selects the boundary to manufacture, switches to Output and previews its cut centreline at physical size. Editing the original must update the cut, including after saving and reopening. The exported plate must preserve the preview’s curves and scale.

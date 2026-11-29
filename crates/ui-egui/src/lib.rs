@@ -58,6 +58,7 @@ pub mod layout_migration;
 pub mod menus;
 pub mod opening;
 mod original_editor;
+mod production_bleed;
 mod production_cut;
 #[doc(hidden)]
 pub use original_editor::Choice as OriginalEditorChoice;

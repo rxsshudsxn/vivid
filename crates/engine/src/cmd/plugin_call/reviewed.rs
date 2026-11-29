@@ -123,6 +123,8 @@ pub(super) const ALLOWED: &[&str] = &[
     "artboard.switchOrientation",
     "attributes.info",
     "attributes.set",
+    "bleed.inspect",
+    "bleed.set",
     "brush.apply",
     "brush.delete",
     "brush.duplicate",

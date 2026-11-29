@@ -315,7 +315,10 @@ pub(super) fn picture(app: &mut VectorcraftApp, ui: &mut Ui, space: &CanvasSpace
     let smooth_images = pixel.is_none() || app.session.prefs.anti_aliased_bitmaps;
     let plugins = plugin_key(&mut app.canvas.plugin_keys, &app.session, st);
     let placed = placed_key(&mut app.canvas.placed_keys, &app.session, st);
-    let key = cache_key(app, ui.ctx(), st, env.tokens.tokens(), &view, (w, h, ppp), (pixel, smooth_images, plugins, placed));
+    let mut key = cache_key(app, ui.ctx(), st, env.tokens.tokens(), &view, (w, h, ppp), (pixel, smooth_images, plugins, placed));
+    let bleed = crate::production_bleed::canvas(app, ui.ctx(), &doc);
+    key.bleed_preview = bleed.is_some();
+    let doc = bleed.unwrap_or(doc);
     // Placed documents' bitmaps are being made: draw again when they are ready.
     if vectorcraft_render::placed_document::busy() {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(30));
@@ -389,6 +392,7 @@ pub(super) fn cache_key(
     // Paths made into guides are drawn as the ruler guides are (Preferences › Guides & Grid).
     let [r, g, b, _] = guide_color(&app.session.prefs, t).0;
     CacheKey {
+        bleed_preview: false,
         guide: ([r, g, b], app.session.prefs.guide_style == "dots"),
         doc: st.uid as usize,
         revision: st.revision,

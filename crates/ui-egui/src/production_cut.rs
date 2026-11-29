@@ -87,11 +87,16 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     }
 }
 
-pub(crate) fn export(app: &mut VectorcraftApp, path: Option<String>) -> Result<Value, String> {
+pub(crate) fn export(app: &mut VectorcraftApp, path: Option<String>, bleed: bool) -> Result<Value, String> {
+    let (key, filename, label) = if bleed {
+        ("bleed-pdf", "Artwork with bleed.pdf", tl!("Export bleed PDF"))
+    } else {
+        ("cut-plate", "Cut plate.pdf", tl!("Export cut plate"))
+    };
     let Some(path) = path else {
-        let request = craft::host::PickRequest::save("cut-plate").file_name("Cut plate.pdf").filter("PDF", &["pdf"]).suggested_extension("pdf");
-        return Ok(file_asks::ask(app, request, file_asks::Owner::Document, |app, picked| match picked {
-            craft::host::Picked::Saved { path, .. } => export(app, Some(path.to_string_lossy().into_owned())),
+        let request = craft::host::PickRequest::save(key).file_name(filename).filter("PDF", &["pdf"]).suggested_extension("pdf");
+        return Ok(file_asks::ask(app, request, file_asks::Owner::Document, move |app, picked| match picked {
+            craft::host::Picked::Saved { path, .. } => export(app, Some(path.to_string_lossy().into_owned()), bleed),
             craft::host::Picked::Failed(reason) => Err(reason),
             _ => Err("cancelled".into()),
         }));
@@ -104,15 +109,23 @@ pub(crate) fn export(app: &mut VectorcraftApp, path: Option<String>) -> Result<V
     let reporting = progress.clone();
     let work = move |write: background::Writer| {
         progress::scope(&reporting, || {
-            let bytes = cut::plate(&doc).map_err(|e| e.to_string())?;
+            let bytes = if bleed { vectorcraft_engine::cmd::production_bleed::pdf(&doc) } else { cut::plate(&doc) }.map_err(|e| e.to_string())?;
             vectorcraft_doc::cancel::check().map_err(|e| e.to_string())?;
             write(&path, &bytes)?;
-            Ok(json!({"path":path,"ink":cut::INK,"bytes":bytes.len()}))
+            let mut result = json!({"path":path,"bytes":bytes.len()});
+            if !bleed {
+                result["ink"] = json!(cut::INK);
+            }
+            Ok(result)
         })
     };
-    background::run_with_progress(app, true, tl!("Export cut plate").into(), None, Some(progress), work, |app, r| {
+    background::run_with_progress(app, true, label.into(), None, Some(progress), work, move |app, r| {
         match &r {
-            Ok(v) => app.status(format!("{} {}", tl!("Exported cut plate"), v["path"].as_str().unwrap_or_default())),
+            Ok(v) => app.status(format!(
+                "{} {}",
+                if bleed { tl!("Exported bleed PDF") } else { tl!("Exported cut plate") },
+                v["path"].as_str().unwrap_or_default()
+            )),
             Err(e) => app.status(e.clone()),
         }
         r

@@ -174,3 +174,64 @@ fn nested_group_links_to_its_own_mask_inside_clipped_content() {
     assert_eq!(linked["clipGroup"], inner);
     assert!(linked["bounds"]["x1"].as_f64().unwrap() > 100.0);
 }
+
+#[test]
+fn bleed_reveals_exterior_art_and_round_trips_without_changing_cut_or_source() {
+    use crate::cmd::production_bleed;
+    use vectorcraft_doc::NodeId;
+    let (mut s, _group, mask, art) = clipped_drawing(SLOTTED);
+    s.execute("paint.setStroke", &json!({"ids":[art],"none":true})).unwrap();
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    let cut = s.execute("cut.inspect", &json!({})).unwrap();
+    let source = s.doc().unwrap().doc.clone();
+    let mask_id = NodeId(mask.as_u64().unwrap());
+    let art_id = NodeId(art.as_u64().unwrap());
+    s.execute("bleed.set", &json!({"mm":1})).unwrap();
+    let small = production_bleed::prepare(&s.doc().unwrap().doc).unwrap();
+    s.execute("bleed.set", &json!({"mm":3})).unwrap();
+    let large = production_bleed::prepare(&s.doc().unwrap().doc).unwrap();
+    assert!(large.bounds.contains_rect(small.bounds) && large.bounds.width() > small.bounds.width());
+    assert_ne!(source.node(mask_id), large.document.node(mask_id));
+    assert_eq!(source.node(art_id), large.document.node(art_id));
+    assert!(large.uncovered.is_none());
+    let native = vectorcraft_format::load(&vectorcraft_format::save_file(&s.doc().unwrap().doc)).unwrap();
+    assert_eq!(native.layers, source.layers);
+    let mut reopened = Session::new();
+    reopened.add_document(native, None);
+    assert_eq!(cut, reopened.execute("cut.inspect", &json!({})).unwrap());
+    assert_eq!(production_bleed::prepare(&reopened.doc().unwrap().doc).unwrap().bounds, large.bounds);
+    reopened.execute("path.moveAnchor", &json!({"id":mask,"anchor":5,"x":150,"y":18})).unwrap();
+    assert_ne!(production_bleed::prepare(&reopened.doc().unwrap().doc).unwrap().document.node(mask_id), large.document.node(mask_id));
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(production_bleed::prepare(&s.doc().unwrap().doc).unwrap().bounds, small.bounds);
+    s.execute("bleed.set", &json!({"mm":0})).unwrap();
+    assert_eq!(s.doc().unwrap().doc.extra["vividCut"], source.extra["vividCut"]);
+}
+
+#[test]
+fn incomplete_or_unsupported_bleed_preserves_existing_pdf_and_native_artwork() {
+    use crate::cmd::production_bleed;
+    let (mut s, group, _, art) = clipped_drawing(SLOTTED);
+    s.execute("paint.setStroke", &json!({"ids":[art],"none":true})).unwrap();
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    s.execute("bleed.set", &json!({"mm":1})).unwrap();
+    s.execute("object.move", &json!({"ids":[art],"dx":35,"dy":0})).unwrap();
+    let native = s.doc().unwrap().doc.clone();
+    let proof = production_bleed::prepare(&native).unwrap();
+    assert!(proof.uncovered.is_some_and(|b| b.x1 < proof.bounds.x1));
+    let tmp = vectorcraft_testkit::TempDir::new("bleed-coverage");
+    let dest = tmp.join("print.pdf");
+    std::fs::write(&dest, b"previous proof").unwrap();
+    assert!(s.execute("bleed.export", &json!({"path":dest})).is_err());
+    assert_eq!(std::fs::read(&dest).unwrap(), b"previous proof");
+    assert!(Arc::ptr_eq(&native, &s.doc().unwrap().doc));
+    s.execute("bleed.set", &json!({"mm":100})).unwrap();
+    assert!(production_bleed::prepare(&s.doc().unwrap().doc).is_err());
+    s.execute("select.set", &json!({"ids":[group]})).unwrap();
+    s.execute("object.clippingMask.release", &json!({})).unwrap();
+    assert!(s.execute("bleed.inspect", &json!({})).is_err());
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute("paint.setStroke", &json!({"ids":[art],"color":"#FF0000","width":2})).unwrap();
+    assert!(production_bleed::pdf(&s.doc().unwrap().doc).is_err());
+}

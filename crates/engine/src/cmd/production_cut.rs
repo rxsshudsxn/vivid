@@ -21,6 +21,8 @@ struct Link {
     artboard: u32,
     #[serde(default, rename = "clipGroup", skip_serializing_if = "Option::is_none")]
     clip_group: Option<NodeId>,
+    #[serde(default, rename = "bleedMm", skip_serializing_if = "Option::is_none")]
+    bleed_mm: Option<f64>,
 }
 
 fn issue(message: &str) -> EngineError {
@@ -31,7 +33,12 @@ fn link(doc: &Document) -> Result<Option<Link>> {
     let Some(raw) = doc.extra.get(KEY) else { return Ok(None) };
     let link: Link = serde_json::from_value(raw.clone())
         .map_err(|_| EngineError::Other("Unrecognised Cut settings. Open this file in a compatible Vivid version.".into()))?;
-    if !matches!((link.version, link.clip_group), (1, None) | (2, Some(_))) {
+    let valid = match (link.version, link.clip_group, link.bleed_mm) {
+        (1, None, None) | (2, Some(_), None) => true,
+        (3, Some(_), Some(mm)) => mm.is_finite() && mm > 0.0,
+        _ => false,
+    };
+    if !valid {
         return Err(issue("Unsupported Cut settings version. Open this file in a compatible Vivid version."));
     }
     Ok(Some(link))
@@ -153,12 +160,44 @@ fn attach(s: &mut Session, p: &Value, use_mask: bool) -> Result<Value> {
         }
         board
     };
-    let value = json!(Link { version: if use_mask { 2 } else { 1 }, source, artboard: board.id, clip_group });
+    let value = json!(Link { version: if use_mask { 2 } else { 1 }, source, artboard: board.id, clip_group, bleed_mm: None });
     s.edit("Link cut contour", |doc, _| {
         doc.extra.insert(KEY.into(), value.clone());
         Ok(())
     })?;
     Ok(value)
+}
+
+/// Millimetres of reveal on the current link; older links open with bleed off.
+pub fn clipping_link(doc: &Document) -> Result<bool> {
+    Ok(link(doc)?.is_some_and(|l| l.clip_group.is_some()))
+}
+
+pub fn bleed_mm(doc: &Document) -> Result<f64> {
+    Ok(link(doc)?.and_then(|l| l.bleed_mm).unwrap_or_default())
+}
+
+pub(super) fn set_bleed(s: &mut Session, p: &Value) -> Result<Value> {
+    let mm = p
+        .get("mm")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .ok_or_else(|| issue("Enter a finite bleed distance of zero or more millimetres."))?;
+    let st = s.doc()?;
+    let mut settings =
+        link(&st.doc)?.filter(|l| l.clip_group.is_some()).ok_or_else(|| issue("Select a clipping group and choose Use clipping boundary first."))?;
+    if mm > 0.0 {
+        resolve(&st.doc)?;
+    }
+    if settings.bleed_mm.unwrap_or_default() != mm {
+        settings.version = if mm > 0.0 { 3 } else { 2 };
+        settings.bleed_mm = (mm > 0.0).then_some(mm);
+        s.edit("Set artwork bleed", |doc, _| {
+            doc.extra.insert(KEY.into(), json!(settings));
+            Ok(())
+        })?;
+    }
+    Ok(json!({"mm":mm}))
 }
 
 fn unlink(s: &mut Session, _: &Value) -> Result<Value> {

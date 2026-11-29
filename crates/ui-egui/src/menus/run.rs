@@ -1076,7 +1076,8 @@ fn run_ui_part10(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result
             crate::dialogs::open_export_as(app, s("format").as_deref(), p);
             Ok(Value::Null)
         }
-        "cut.export" => crate::production_cut::export(app, s("path")),
+        "bleed.inspect" => crate::production_bleed::inspect(app),
+        "cut.export" | "bleed.export" => crate::production_cut::export(app, s("path"), id == "bleed.export"),
         "file.exportAs" => io::export(app, s("format").as_deref(), s("path"), p),
         _ => return None,
     };
