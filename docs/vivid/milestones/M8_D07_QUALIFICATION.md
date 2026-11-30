@@ -7,7 +7,7 @@ M7 was approved at `7d92224032`. M8 started on 29 November 2026 on `codex/vivid-
 | Task | Acceptance | Status |
 | --- | --- | --- |
 | 1. Establish the real job | Reimport the original from a private copy, save and reopen natively, use page 1 as assembly reference and export page 2 alone. | Passed for this run. |
-| 2. Identify the pieces | Map cut geometry to the intended artwork at its existing position. Keep each oval slot open to the outer edge. Give each occurrence of 17 and 51 its own production identity, with both digits moving together. | Original outlines and lower slot retained in the proofs. Mapping and persistent identities are open. |
+| 2. Identify the pieces | Map cut geometry to the intended artwork at its existing position. Keep each oval slot open to the outer edge. Give each occurrence of 17 and 51 its own production identity, with both digits moving together. | The private Output map labels 36 existing groups in place. Each number decal moves and undoes as a unit. Three inner contours and two areas of crossing cuts await operator review. |
 | 3. Qualify the cutter plate | Resolve the missing cut and verify one full-strength named cut separation, continuous at every intended boundary, with independent raster and vector comparisons and no process knockout. Add a synthetic regression for the failure once isolated. | Digital geometry and separation checks passed after the exporter correction below. |
 | 4. Verify panel bleed and layout | Measure real exterior-art coverage per panel, around slots and adjacent pieces. Flag insufficient art, interfering bleed or unsupported boundaries. Compare placements, minimum spacing and stock margins against Output; preserve the existing arrangement for this job. | Pending. The current repeat-sheet command cannot represent this mixed-panel page. |
 | 5. Verify persistence and delivery | Source edits, undo and native reopen preserve piece identities, page roles and settings. Desktop and automation must export the same approved job. Verify the target stock, process profile, cut plate and bleed before any physical trial. | Native import round trip checked. Production round trip and shop proof remain open. |
@@ -70,3 +70,23 @@ cargo test --locked -p vectorcraft-pdf --lib overprinting_hairline_form_contains
 ```
 
 **Quality gates.** The full PDF library suite passed 703 tests with four existing ignored tests. Twenty engine tests covering production cut, nest and overprint also passed. The M7 six-copy fixture passed its independent stock, clearance, curve and five-plate verification after this change. Formatting, crate layering and whitespace checks passed. All-target Clippy for the PDF crate completed with no new diagnostic/source-file pair relative to the M7 lint log. The inherited full-workspace baseline was not rerun for this exporter change.
+
+## Page 2 piece map · 30 November 2026
+
+The private `piece-map/D07-piece-map.vivid` opens the two-artboard review drawing. Select artboard 2 in Output for the cut sheet. Artboard 1 remains the assembly reference. The map names the 36 existing artwork groups containing the 42 cut objects. The numbers 01–30 identify the ordinary groups. The three 17s and three 51s have individual A, B and C suffixes. Each decal retains both digit contours and its printed artwork under its original group ID.
+
+A locked, nonprinting layer holds the 36 labels and the boundary review marks. The labels record the original sheet positions. The original groups remain editable. Piece 29 retains the open channel from the circular recess to the right edge. Its original perimeter is intact.
+
+| Map locations | Operator decision before bleed |
+| --- | --- |
+| 01, 03, 30 | The amber loops trace three enclosed inner contours. Confirm whether each is an intended through-cut. |
+| 22 and 24 | Two cut-line crossings are circled. Confirm which boundary to follow through this area, or whether both are intentional. |
+| 26 with 20, 23 and 25 | The amber outline traces 26. Its boundary crosses 20 twice, 23 four times and 25 twice. Confirm which outlines should drive the cutter in this cluster. |
+
+**Verification.** The packaged macOS app displayed the map on artboard 2 in Output. The reopened native document retained both original artboards and every original artwork node, ID, child order, coordinate, curve and style. The only changes to the original artwork tree were the 36 group names. A separate session moved each number decal 12 pt horizontally and 7 pt vertically. Both digit contours and all bounded group members moved together, the other mapped groups stayed in place, and Undo restored the original positions.
+
+The ordinary page-2 PDF/X-4 export of the reopened document matched all 42 source cut strokes and all 759 segments on 1,200.00 × 2,566.34 mm stock. Maximum endpoint or control-point difference from the Illustrator reference was 0.00136 pt. The cyan, magenta, yellow, black and CutContour plates were each pixel-identical at 72 dpi to the corrected M8 proof. No label or review mark printed. The larger labelled image is a separate review rendering made with the overlay enabled for that rendering alone.
+
+**Private reproduction.** The inputs and results are under `local-evidence/m8/piece-map/`. From the repository root, the local scripts `map.py`, `cross.py` and `make.py` identify the native groups, locate crossings and produce the editable copy. `validate.py` checks the native tree, labels and move/undo behaviour. `geometry.py` audits the PDF vector paths. Render `print-check.pdf` with Ghostscript tiffsep at 72 dpi to `plates/page.tif`, then run `plates.py` for the five decoded-channel comparisons. The desktop screenshot and accessibility captures are `page2-window.png`, `page2-window-ax.txt` and `page2-window-os.txt`. Open `D07-labelled-map.png` for the larger sheet view.
+
+This checkpoint rebuilt the macOS bundle and verified the private document. It changed no application code and did not rerun the workspace test suite. Manufacturing-boundary approval, real-job bleed and physical shop proof are still pending.
