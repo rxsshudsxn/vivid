@@ -1,6 +1,6 @@
 # M8 · Real-job print-and-cut qualification
 
-M7 was approved at `7d92224032`. M8 started on 29 November 2026 on `codex/vivid-m8-d07-qualification` with a qualification run on the packaged M7 application, macOS 27.0.1, Apple silicon. **Hold D07 for cutter output.** Both PDF trials are private review proofs. This checkpoint changes documentation only.
+M7 was approved at `7d92224032`. M8 started on 29 November 2026 on `codex/vivid-m8-d07-qualification` with a qualification run on the packaged M7 application, macOS 27.0.1, Apple silicon. The first two private trials exposed a spot-plate gap. The [30 November correction](#cut-plate-correction--30-november-2026) resolves the digital separation failure. Production-piece links, panel bleed and shop qualification remain open.
 
 ## M8 tasks and acceptance
 
@@ -8,7 +8,7 @@ M7 was approved at `7d92224032`. M8 started on 29 November 2026 on `codex/vivid-
 | --- | --- | --- |
 | 1. Establish the real job | Reimport the original from a private copy, save and reopen natively, use page 1 as assembly reference and export page 2 alone. | Passed for this run. |
 | 2. Identify the pieces | Map cut geometry to the intended artwork at its existing position. Keep each oval slot open to the outer edge. Give each occurrence of 17 and 51 its own production identity, with both digits moving together. | Original outlines and lower slot retained in the proofs. Mapping and persistent identities are open. |
-| 3. Qualify the cutter plate | Resolve the missing cut and verify one full-strength named cut separation, continuous at every intended boundary, with independent raster and vector comparisons and no process knockout. Add a synthetic regression for the failure once isolated. | Blocked by the D07 plate result below. |
+| 3. Qualify the cutter plate | Resolve the missing cut and verify one full-strength named cut separation, continuous at every intended boundary, with independent raster and vector comparisons and no process knockout. Add a synthetic regression for the failure once isolated. | Digital geometry and separation checks passed after the exporter correction below. |
 | 4. Verify panel bleed and layout | Measure real exterior-art coverage per panel, around slots and adjacent pieces. Flag insufficient art, interfering bleed or unsupported boundaries. Compare placements, minimum spacing and stock margins against Output; preserve the existing arrangement for this job. | Pending. The current repeat-sheet command cannot represent this mixed-panel page. |
 | 5. Verify persistence and delivery | Source edits, undo and native reopen preserve piece identities, page roles and settings. Desktop and automation must export the same approved job. Verify the target stock, process profile, cut plate and bleed before any physical trial. | Native import round trip checked. Production round trip and shop proof remain open. |
 
@@ -20,7 +20,7 @@ Through headless MCP, the ordinary artboard export wrote a one-page PDF and a PD
 
 The lower oval retains the channel connecting its circular recess to the outside. The three 17s and three 51s occupy six distinct positions with two digit contours at each. Counting 42 strokes does not establish the number of manufactured pieces or persistent decal groups.
 
-## Two PDF/X-4 trials
+## Initial PDF/X-4 trials · 29 November 2026
 
 | Check | Artboard export as imported | Same export after enabling overprint on the 42 page-2 cut strokes |
 | --- | --- | --- |
@@ -34,11 +34,39 @@ Ghostscript rendered each separation. The overlap metric is the intersection div
 
 The M7 linked-sheet command refused the unprepared native job before writing a PDF. A page-2 compound cut object was rejected by the single-path link command. Linking a simple cut stroke succeeded; the bleed and nesting commands then required a clipping boundary. An ordinary artboard export therefore provides a useful as-placed proof, but gives no assurance of per-panel bleed or clearance. Do not infer the approved 3 mm bleed of the synthetic M7 panel for D07.
 
-## Repeat and inspect privately
+## Repeat the 29 November trials privately
 
 1. In the ignored `local-evidence/m8` directory, `trial.py` imports the M0.1 D07 source copy with the bundled CLI's headless MCP, saves and reopens the native file, and runs the two page-range exports and the linked-workflow checks. It verifies the original digest. The valid PDF command is `document.exportPdf` with `range: "2"`, `preserveEditing: false` and `preset: "PDF/X-4:2010"`.
 2. `overprint.py` reopens the review drawing, verifies the 42 candidate IDs on page 2, runs `object.setOverprint` with those IDs and `stroke: true`, exports with overprint preserved, and undoes the temporary edit. The source drawing on disk is untouched.
 3. `audit-final.py` matches transformed cut vectors and measures extrema. `final-process.py` tests knockout against an otherwise identical file with the 42 cut paints removed. `detail.py` reproduces the high-resolution comparison. These inspections use pypdf, Pillow, NumPy and Ghostscript. The private `review.html` links the native screenshot, PDFs, spot plate and enlarged details.
-4. The release bundle built with `cargo xtask bundle`. File integrity, native reopen, desktop Output, command refusal, page selection, colour separation, and vector and raster checks ran on this build. No production code changed, so the M7 Rust and lint baselines apply; the full workspace suite was not rerun. Git ignore checks cover all source copies, private proofs and screenshots.
+4. The release bundle built with `cargo xtask bundle`. File integrity, native reopen, desktop Output, command refusal, page selection, colour separation, and vector and raster checks ran on this build. This first run tested the unmodified M7 release. It reused the M7 Rust and lint baselines. The exporter change and its test results are recorded below. Git ignore checks cover all source copies, private proofs and screenshots.
 
-The next engineering task is a minimal synthetic reproduction of the disappearing cut, followed by a fix whose regression checks both the rendered spot and the four process plates. Keep D07 private throughout.
+The initial qualification checkpoint and its two trial results are preserved at `dd15544f50`.
+
+## Cut-plate correction · 30 November 2026
+
+**Cause.** The PDF writer places overprinting strokes inside form XObjects. The backend estimated an extremely thin cubic stroke’s painted bounds from an approximate stroke outline. Its upper bound fell 0.801 pt inside the D07 curve’s actual crest. A PDF form clips its content to its bounding box. At a shallow crest, that small vertical error removed a 14.23 mm horizontal span. Enlarging only the overprint form boxes in a disposable copy restored the missing section.
+
+**Synthetic regression.** A closed outline with a single asymmetrical cubic, a 0.001 pt spot stroke and a solid four-colour background reproduced the failure independently of D07. The before-fix export missed 133 columns in the 360 dpi detail. The corrected detail contains ink in all 850 columns. The [Rust regression](../../../crates/pdf/src/tests/layers.rs) constructs the curve and checks the emitted form against its analytical extents. It failed on the previous implementation and passed after the fix.
+
+**Correction.** When the exporter creates an overprint form for a stroked path, it includes the Bézier bounds expanded by half the stroke width in the form builder’s measurement. The bounds transform with the art, round outwards in form space and contribute to enclosing forms. The temporary drawing used to measure that extent is removed with the exporter’s internal marker before delivery. The native path, stroke width, ink, stacking order, overprint and artwork clipping remain intact.
+
+**Digital acceptance.** The private full-size PDF/X-4 proof contains page 2 alone. Each of its 42 cut strokes matched a distinct source stroke, including all 759 line and cubic segments. Maximum endpoint or control-point displacement was 0.00136 pt. The page measures 1,200.00 × 2,566.34 mm, with the generic CMYK output intent. Every cut stroke uses overprint mode 1.
+
+| Independent Ghostscript check | Result |
+| --- | --- |
+| Original location at 216 dpi | All 420 columns contain cut ink in the original and corrected plates. The previous export had 121 consecutive blank columns. |
+| Full sheet at 72 and 216 dpi | Widening every cut form box in a disposable control changed zero spot-plate pixels at either resolution. Against the independently rendered Illustrator reference at 72 dpi, every inked pixel had a counterpart within one pixel in both directions. |
+| Cyan, magenta, yellow and black at 72 and 216 dpi | Each decoded 8-bit plate was byte-identical to the corresponding previous overprint plate and to a disposable copy of the corrected PDF with only the 42 cut-stroke paint operations removed. The unadjusted source uses knockout and is a separate comparison. |
+
+**Private review files.** Open `local-evidence/m8/fix/D07-page2-fixed.pdf` for the combined print and cut proof. The same directory contains `D07-cut-continuity.png`, the isolated `D07-CutContour.png`, `D07-process-plates.png` and the per-channel pixel hashes in `CMYK-comparison.json` (72 dpi) and `216dpi/decoded-hashes.json` (10,205 × 21,824 pixels per channel). The D07 artwork, application screenshots and exports are excluded from Git.
+
+**Repeat.** Build the release bundle with `cargo xtask bundle`. The private `fix/reexport.py` reimports the digest-checked AI copy, verifies the 42 page-2 candidates, applies stroke overprint, saves a separate native review copy and exports range 2 through the bundled headless MCP. The original stays untouched. Run `fix/geometry.py` and `fix/ink.py` from the repository root to audit curves and graphics state. Pass the new PDF and an empty output directory to `fix/verify.py` for the whole-sheet separations, and the PDF to `fix/detail-fixed.py` for the 216 dpi close-up. Run `fix/highres.py` after the release checks to repeat the full-sheet comparison at 216 dpi. These checks use Ghostscript, pypdf, NumPy and Pillow. The macOS review window opens the new native copy in Output on artboard 2.
+
+Run the synthetic regression without the private fixture.
+
+```sh
+cargo test --locked -p vectorcraft-pdf --lib overprinting_hairline_form_contains_the_entire_cubic
+```
+
+**Quality gates.** The full PDF library suite passed 703 tests with four existing ignored tests. Twenty engine tests covering production cut, nest and overprint also passed. The M7 six-copy fixture passed its independent stock, clearance, curve and five-plate verification after this change. Formatting, crate layering and whitespace checks passed. All-target Clippy for the PDF crate completed with no new diagnostic/source-file pair relative to the M7 lint log. The inherited full-workspace baseline was not rerun for this exporter change.

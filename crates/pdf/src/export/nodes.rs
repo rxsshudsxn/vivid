@@ -534,7 +534,7 @@ impl Exporter<'_> {
         match self.colorized_image(im, p, !n.extras().pixelated, overprint) {
             Some(colorized) => {
                 let pixelated = n.extras().pixelated;
-                self.overprinting(s, overprint, p, |ex, s| ex.image(s, im, Some(colorized), pixelated));
+                self.overprinting(s, overprint, p, None, |ex, s| ex.image(s, im, Some(colorized), pixelated));
             }
             None => {
                 self.image_left_out = self.image_left_out.map(|_| true);
@@ -603,7 +603,7 @@ impl Exporter<'_> {
                         continue;
                     }
                     self.warn_raster(&fl.effects, || "fills".into());
-                    self.overprinting(s, fl.overprint, &fl.paint, |ex, s| {
+                    self.overprinting(s, fl.overprint, &fl.paint, None, |ex, s| {
                         if ex.area(s, &path, rule(r), &fl.paint, (fl.opacity, fl.blend), bounds, bounds, true) {
                             return;
                         }
@@ -625,7 +625,9 @@ impl Exporter<'_> {
                         continue;
                     }
                     self.warn_raster(&st.effects, || "strokes".into());
-                    self.overprinting(s, st.overprint, &st.paint, |ex, s| ex.stroke(s, bp, &path, r, st, page, bounds));
+                    self.overprinting(s, st.overprint, &st.paint, Some(st.paint_bounds(bounds)), |ex, s| {
+                        ex.stroke(s, bp, &path, r, st, page, bounds)
+                    });
                 }
             }
         }
@@ -636,11 +638,18 @@ impl Exporter<'_> {
     /// Draw a fill or stroke of `paint` with `draw`: as a form marked to overprint when it
     /// `overprints`, paints and overprints are kept (but not a white one with Discard White
     /// Overprint, [`Document::discards_white_overprint`]).
-    pub(super) fn overprinting(&mut self, s: &mut Surface, overprints: bool, paint: &Paint, draw: impl FnOnce(&mut Self, &mut Surface)) {
+    pub(super) fn overprinting(
+        &mut self,
+        s: &mut Surface,
+        overprints: bool,
+        paint: &Paint,
+        stroke_bounds: Option<Rect>,
+        draw: impl FnOnce(&mut Self, &mut Surface),
+    ) {
         let white = || self.doc.discards_white_overprint(paint);
         if overprints && self.overprint && !paint.is_none() && !white() {
             self.overprinted = true;
-            crate::forms::form(s, Mark::Overprint, |s| draw(self, s));
+            crate::forms::form(s, Mark::Overprint, stroke_bounds, |s| draw(self, s));
         } else {
             draw(self, s);
         }
@@ -653,10 +662,10 @@ impl Exporter<'_> {
         let white = self.doc.discards_white_overprint(paint);
         if overprints && self.darken_overprints && !paint.is_none() && !white {
             s.push_blend_mode(krilla::blend::BlendMode::Darken);
-            self.overprinting(s, overprints, paint, draw);
+            self.overprinting(s, overprints, paint, None, draw);
             s.pop();
         } else {
-            self.overprinting(s, overprints, paint, draw);
+            self.overprinting(s, overprints, paint, None, draw);
         }
     }
 

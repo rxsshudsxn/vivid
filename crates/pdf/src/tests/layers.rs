@@ -414,3 +414,28 @@ fn pdf_x1a_keeps_overprint() {
     let r = export(&overprinting(RED), json!({"standard": "pdfX1a", "compatibility": "1.4", "compression": {"compressText": false}}));
     assert!(r.bytes.starts_with(b"%PDF-1.3") && String::from_utf8_lossy(&r.bytes).contains("/OP true/op true/OPM 1"));
 }
+
+#[test]
+fn overprinting_hairline_form_contains_the_entire_cubic() {
+    use vectorcraft_geom::{BezPath, PathData, Shape};
+
+    let height = 900.0;
+    let mut d = Document::new(1200.0, height);
+    let mut loop_path = BezPath::new();
+    loop_path.move_to((50.0, 300.0));
+    loop_path.curve_to((120.0, 232.0), (298.0, 292.0), (400.0, 309.0));
+    loop_path.line_to((365.0, 420.0));
+    loop_path.line_to((80.0, 420.0));
+    loop_path.close_path();
+    let mut ink = Appearance::basic(Paint::None, Paint::solid(RED), 0.001);
+    ink.stroke_mut().unwrap().overprint = true;
+    let node = Node::path(d.alloc_id(), PathData::from_bezpath(&loop_path), ink);
+    d.insert(Some(d.layers[0].id), 0, node).unwrap();
+    let bytes = export(&d, json!({"compression":{"compressText":false}})).bytes;
+    let boxes = form_boxes(&bytes);
+    assert_eq!(boxes.len(), 1);
+    let coords: Vec<f64> = boxes[0].split_ascii_whitespace().map(|v| v.parse().unwrap()).collect();
+    let form = Rect::new(coords[0], coords[1], coords[2], coords[3]);
+    let b = loop_path.bounding_box();
+    assert!(form.contains_rect(Rect::new(b.x0, height - b.y1, b.x1, height - b.y0)), "{form:?} clips the stroke");
+}
