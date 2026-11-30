@@ -124,3 +124,20 @@ The native Output and PDF comparison windows show the same 21.2 × 14.5 mm detai
 The original native panel subtree and its final PDF face drawing operations match the baseline exactly. With the same approved trim clip applied to the exported print proofs and the reference, the four decoded CMYK plates match at 144 dpi. At 300 dpi both methods differ from the reference at the same two pixels straddling trim; all fully interior pixels match. The separately exported CutContour page boxes, spot name and drawing operations match the approved plate for both variants, and the decoded spot plates match at 300 dpi.
 
 Private evidence under `local-evidence/m8/d01-artboard1/bleed/compare/` includes the native review drawing, Output screenshot with accessibility tree, comparison PDF and both full-size print proofs. This is a document-level M8 experiment using the packaged application. Physical cutter tolerance and shop output are unverified.
+
+### Native vector continuation on the D01 pilot
+
+The operator selected vector continuation for the striped edge. In Output, open the linked panel in **Preflight**, select **Vector continuation** and set **Bleed distance** to **3 mm**. Save the native drawing. Use **Export bleed PDF…** for print and **Export cut plate…** for the cutter. The teal trim overlay belongs to Output. The print PDF carries the artwork and the cut PDF carries the named separation.
+
+The option extends the solid path at the back of the clipping group when its geometry matches the linked mask. The existing stripe vectors determine the direction and length of the green bands. A stripe that ends at trim ends there in the output. The original panel face is painted through its original mask. Unsupported backgrounds, painted strokes, transparent objects and raster artwork require another treatment. Coverage here means the entire band has printable backing. It does not establish the artistic intent of every foreground edge.
+
+The production regression exercises explicit selection of the method, a native save/load round trip, a distance change, an edit that breaks the matching backing, Undo and return to ordinary reveal mode. All 12 engine production tests passed. Formatting, crate layering, asset attribution, the brand check and the UI command catalogue passed. All-target Clippy for the engine and desktop UI reported 42 distinct warning and file pairs, all present in the M7 baseline. This targeted run did not repeat the full workspace suite.
+
+The release macOS app saved a new native copy with method `vectorContinuation`, distance 3 mm, group 3590 and mask 3589. The entire saved artwork tree matched the input. The Output accessibility tree exposed both export buttons and reported “Artwork covers the bleed”. Both PDFs came from their respective desktop Save dialogs.
+
+| Desktop export | Independent comparison with the approved proof |
+| --- | --- |
+| Print artwork | The PDF/X-4 declaration, embedded CMYK profile, page boxes and both vector clipping paths match. The rounded outer boundary extends 2.9995–3.0004 mm past the trim bounds at the four extrema. At 300 dpi, all 17,163,325 pixels on each of the four full-page process separations matched, including the striped edge. |
+| Cut plate | The 383.10658 × 321.17275 mm page, drawing commands and named `CutContour` separation match the approved cut plate. There is one closed stroke. Its 25,557 inked pixels at 300 dpi match the reference exactly. All four process plates are blank. |
+
+Private evidence lives in `local-evidence/m8/native-continuation/`. Open `Kawasaki-native-3mm.vivid` in Output to review the saved setting. The `desktop-exports` folder holds both PDFs. Run the private `verify.py` script with pypdf, NumPy, Pillow and Ghostscript available to repeat the comparison to the earlier full-size proofs. The Output screenshot, accessibility tree, Save dialog captures and machine-readable measurements are alongside the script. Physical print and cutter registration remain open for shop qualification.

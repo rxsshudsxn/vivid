@@ -1,6 +1,7 @@
 //! An Output-only print preview. Each result belongs to exactly one immutable source.
 use crate::VectorcraftApp;
 use craft::ui::buttons::Button;
+use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Props as _, Show as _};
 use craft::ui::display::Text;
 use craft::ui::text::NumberField;
@@ -61,7 +62,7 @@ pub(crate) fn inspect(app: &VectorcraftApp) -> Result<serde_json::Value, String>
     let doc = &app.session.active().ok_or("No open drawing.")?.doc;
     let mm = cut::bleed_mm(doc).map_err(|e| e.to_string())?;
     if mm == 0.0 {
-        return Ok(json!({"mm":mm,"enabled":false}));
+        return Ok(json!({"mm":mm,"method":cut::bleed_method(doc).map_err(|e| e.to_string())?,"enabled":false}));
     }
     let ctx = app.ui_ctx.as_ref().ok_or("The desktop preview is not ready.")?;
     match preview(app, ctx, doc) {
@@ -77,6 +78,15 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
         return;
     }
     ui.separator();
+    let Ok(method) = cut::bleed_method(&doc) else { return };
+    let continuation = method == cut::BleedMethod::VectorContinuation;
+    if let Some(&on) = Checkbox::new(Bind::given(continuation)).label(tl!("Vector continuation").to_owned()).show(ui).events.landed() {
+        let method = if on { cut::BleedMethod::VectorContinuation } else { cut::BleedMethod::Reveal };
+        if let Err(e) = app.run("bleed.set", json!({"mm":mm,"method":method})) {
+            app.status(e);
+        }
+        return;
+    }
     let field = NumberField::new(tl!("Bleed distance"), Bind::given(Some(mm))).unit("mm").range(0.0..=f64::MAX);
     let value = ui
         .horizontal(|ui| {

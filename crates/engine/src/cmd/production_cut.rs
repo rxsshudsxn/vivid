@@ -13,6 +13,14 @@ const KEY: &str = "vividCut";
 pub const INK: &str = "CutContour";
 pub const PREVIEW_RGB: [u8; 3] = [0, 150, 170];
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BleedMethod {
+    #[default]
+    Reveal,
+    VectorContinuation,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Link {
@@ -23,6 +31,8 @@ struct Link {
     clip_group: Option<NodeId>,
     #[serde(default, rename = "bleedMm", skip_serializing_if = "Option::is_none")]
     bleed_mm: Option<f64>,
+    #[serde(default, rename = "bleedMethod", skip_serializing_if = "Option::is_none")]
+    method: Option<BleedMethod>,
 }
 
 fn issue(message: &str) -> EngineError {
@@ -33,9 +43,10 @@ fn link(doc: &Document) -> Result<Option<Link>> {
     let Some(raw) = doc.extra.get(KEY) else { return Ok(None) };
     let link: Link = serde_json::from_value(raw.clone())
         .map_err(|_| EngineError::Other("Unrecognised Cut settings. Open this file in a compatible Vivid version.".into()))?;
-    let valid = match (link.version, link.clip_group, link.bleed_mm) {
-        (1, None, None) | (2, Some(_), None) => true,
-        (3, Some(_), Some(mm)) => mm.is_finite() && mm > 0.0,
+    let valid = match (link.version, link.clip_group, link.bleed_mm, link.method) {
+        (1, None, None, None) | (2, Some(_), None, None) => true,
+        (4, Some(_), None, Some(BleedMethod::VectorContinuation)) => true,
+        (3, Some(_), Some(mm), None) | (4, Some(_), Some(mm), Some(BleedMethod::VectorContinuation)) => mm.is_finite() && mm > 0.0,
         _ => false,
     };
     if !valid {
@@ -160,7 +171,7 @@ fn attach(s: &mut Session, p: &Value, use_mask: bool) -> Result<Value> {
         }
         board
     };
-    let value = json!(Link { version: if use_mask { 2 } else { 1 }, source, artboard: board.id, clip_group, bleed_mm: None });
+    let value = json!(Link { version: if use_mask { 2 } else { 1 }, source, artboard: board.id, clip_group, bleed_mm: None, method: None });
     s.edit("Link cut contour", |doc, _| {
         doc.extra.insert(KEY.into(), value.clone());
         Ok(())
@@ -177,6 +188,10 @@ pub fn bleed_mm(doc: &Document) -> Result<f64> {
     Ok(link(doc)?.and_then(|l| l.bleed_mm).unwrap_or_default())
 }
 
+pub fn bleed_method(doc: &Document) -> Result<BleedMethod> {
+    Ok(link(doc)?.and_then(|l| l.method).unwrap_or_default())
+}
+
 pub(super) fn set_bleed(s: &mut Session, p: &Value) -> Result<Value> {
     let mm = p
         .get("mm")
@@ -189,15 +204,26 @@ pub(super) fn set_bleed(s: &mut Session, p: &Value) -> Result<Value> {
     if mm > 0.0 {
         resolve(&st.doc)?;
     }
-    if settings.bleed_mm.unwrap_or_default() != mm {
-        settings.version = if mm > 0.0 { 3 } else { 2 };
+    let method = match p.get("method") {
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| issue("Choose reveal or vectorContinuation for the bleed method."))?,
+        None => settings.method.unwrap_or_default(),
+    };
+    if settings.bleed_mm.unwrap_or_default() != mm || settings.method.unwrap_or_default() != method {
+        settings.version = if method == BleedMethod::VectorContinuation {
+            4
+        } else if mm > 0.0 {
+            3
+        } else {
+            2
+        };
+        settings.method = (method != BleedMethod::Reveal).then_some(method);
         settings.bleed_mm = (mm > 0.0).then_some(mm);
         s.edit("Set artwork bleed", |doc, _| {
             doc.extra.insert(KEY.into(), json!(settings));
             Ok(())
         })?;
     }
-    Ok(json!({"mm":mm}))
+    Ok(json!({"mm":mm,"method":method}))
 }
 
 fn unlink(s: &mut Session, _: &Value) -> Result<Value> {

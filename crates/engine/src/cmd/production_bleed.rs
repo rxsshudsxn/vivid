@@ -4,16 +4,18 @@ use super::{CommandSpec, Result, Session, cmd, has_doc, production_cut as cut};
 use crate::EngineError;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use vectorcraft_color::{BlendMode, Paint};
+use vectorcraft_color::{BlendMode, Paint, cms::GENERIC_CMYK};
 use vectorcraft_doc::{AppearanceItem, Document, Node, NodeId, NodeKind, Unit, cancel};
 use vectorcraft_geom::{FillRule, PathData, Rect};
 use vectorcraft_pathops::{self as ops, BoolOp};
+use vectorcraft_pdf::{ColorConversion, Overprint, PdfOptions, Standard};
 
 fn issue(s: &str) -> EngineError {
     EngineError::Other(s.into())
 }
 
 pub struct Proof {
+    method: cut::BleedMethod,
     pub document: Arc<Document>,
     pub bounds: Rect,
     pub uncovered: Option<Rect>,
@@ -23,7 +25,7 @@ pub struct Proof {
 
 impl Proof {
     pub fn report(&self, mm: f64) -> Value {
-        json!({"mm":mm,"enabled":true,"group":self.group,"bounds":self.bounds,"covered":self.uncovered.is_none(),"uncoveredBounds":self.uncovered})
+        json!({"mm":mm,"method":self.method,"enabled":true,"group":self.group,"bounds":self.bounds,"covered":self.uncovered.is_none(),"uncoveredBounds":self.uncovered})
     }
 }
 
@@ -57,6 +59,60 @@ fn covers(n: &Node) -> Result<bool> {
     } else {
         Err(issue("Bleed cannot verify transparent artwork, masks or effects."))
     }
+}
+
+/// A solid backmost field matching trim can be extended without inferring the
+/// direction of an edge. The other vectors keep their actual exterior geometry.
+fn continue_vectors(drawing: &mut Document, source: &Document, cut: &cut::Contour<'_>, group: NodeId) -> Result<()> {
+    let panel = source.node(group).ok_or_else(|| issue("The linked clipping group is missing."))?;
+    let children = panel.children().ok_or_else(|| issue("The linked group has no printed artwork."))?;
+    let mut art = children.iter().skip(1).filter(|n| n.visible && n.opacity > 0.0);
+    let field = art.next().ok_or_else(|| issue("Vector continuation needs a solid background matching the clipping boundary."))?;
+    if !matches!(&field.kind, NodeKind::Path { path, guide:false, clipping:false, .. } if path == cut.path) || !covers(field)? {
+        return Err(issue("Vector continuation needs a backmost solid-filled path matching the clipping boundary."));
+    }
+    let mut pending: Vec<&Node> = std::iter::once(field.as_ref()).chain(art.map(AsRef::as_ref)).collect();
+    while let Some(n) = pending.pop() {
+        cancel::check()?;
+        if n.appearance
+            .items
+            .iter()
+            .any(|item| item.overprint() || matches!(item.paint(), Paint::Solid { swatch: Some(name), .. } if name == cut::INK))
+        {
+            return Err(issue("Vector continuation needs print fills without overprint or CutContour ink."));
+        }
+        match &n.kind {
+            NodeKind::Path { .. } => {
+                covers(n)?;
+            }
+            NodeKind::Group { clip: false, children } if plain(n) && !n.is_compound_shape() && n.appearance.items.is_empty() => {
+                pending.extend(children.iter().filter(|n| n.visible && n.opacity > 0.0).map(AsRef::as_ref));
+            }
+            NodeKind::Compound { children, .. } if covers(n)? && children.iter().all(|n| matches!(n.kind, NodeKind::Path { .. })) => (),
+            _ => return Err(issue("Vector continuation supports solid vector paths, compound paths and unpainted groups.")),
+        }
+    }
+    let background = Node::path(drawing.alloc_id(), vectorcraft_geom::shapes::rectangle(cut.board.rect), (*field.appearance).clone());
+    drawing.insert(Some(group), 1, background)?;
+    // Paint the approved face through its original mask above the derived band.
+    let face = drawing.reid(panel);
+    drawing.insert(Some(group), usize::MAX, face)?;
+    Ok(())
+}
+
+fn reveal_coverage(doc: &Document, group: NodeId, boundary: &PathData, expanded: &PathData) -> Result<Option<Rect>> {
+    let mut missing = difference(expanded, boundary, FillRule::NonZero)?;
+    let children = doc.children(Some(group)).ok_or_else(|| issue("The linked group has no printed artwork."))?;
+    for n in children.iter().skip(1).filter(|n| n.visible && n.opacity > 0.0) {
+        cancel::check()?;
+        let NodeKind::Path { path, rule, guide, .. } = &n.kind else {
+            return Err(issue("Bleed currently supports filled vector paths directly inside the linked clipping group."));
+        };
+        if !guide && covers(n)? && !missing.is_empty() {
+            missing = difference(&missing, path, *rule)?;
+        }
+    }
+    Ok(missing.bounds())
 }
 
 pub fn prepare(doc: &Document) -> Result<Proof> {
@@ -100,18 +156,14 @@ pub(super) fn prepare_panel(doc: &Document, mm: f64) -> Result<Proof> {
     if !cut.board.rect.contains_rect(bounds) {
         return Err(issue("The requested bleed extends beyond the linked artboard."));
     }
-    let mut missing = difference(&expanded, cut.path, FillRule::NonZero)?;
-    let children = doc.children(Some(group)).ok_or_else(|| issue("The linked group has no printed artwork."))?;
-    for n in children.iter().skip(1).filter(|n| n.visible && n.opacity > 0.0) {
-        cancel::check()?;
-        let NodeKind::Path { path, rule, guide, .. } = &n.kind else {
-            return Err(issue("Bleed currently supports filled vector paths directly inside the linked clipping group."));
-        };
-        if !guide && covers(n)? && !missing.is_empty() {
-            missing = difference(&missing, path, *rule)?;
-        }
-    }
+    let method = cut::bleed_method(doc)?;
     let mut drawing = doc.clone();
+    let uncovered = if method == cut::BleedMethod::VectorContinuation && mm > 0.0 {
+        continue_vectors(&mut drawing, doc, &cut, group)?;
+        None
+    } else {
+        reveal_coverage(doc, group, cut.path, &expanded)?
+    };
     let mask = drawing.node_mut(cut.source.id).ok_or_else(|| issue("The linked mask is missing."))?;
     let NodeKind::Path { path, live, rule, .. } = &mut mask.kind else {
         return Err(issue("The linked mask must be a native path."));
@@ -121,7 +173,7 @@ pub(super) fn prepare_panel(doc: &Document, mm: f64) -> Result<Proof> {
     *rule = FillRule::NonZero;
     let board = doc.artboards.iter().position(|a| a.id == cut.board.id).ok_or_else(|| issue("The linked artboard is missing."))?;
     cancel::check()?;
-    Ok(Proof { document: Arc::new(drawing), bounds, uncovered: missing.bounds(), group, board })
+    Ok(Proof { method, document: Arc::new(drawing), bounds, uncovered, group, board })
 }
 
 pub(super) fn isolated_panel(mut drawing: Arc<Document>, group: NodeId) -> Result<Arc<Document>> {
@@ -138,23 +190,40 @@ pub(super) fn isolated_panel(mut drawing: Arc<Document>, group: NodeId) -> Resul
     Ok(drawing)
 }
 
+pub(super) fn print_options(doc: &Document, title: &str) -> PdfOptions {
+    let mut opts = PdfOptions { title: Some(title.into()), ..Default::default() };
+    opts.settings.standard = Standard::PdfX4;
+    opts.settings.compatibility = Standard::PdfX4.version();
+    opts.settings.advanced.overprint = Overprint::Preserve;
+    let profile = doc.color_profiles.cmyk.as_deref().unwrap_or(GENERIC_CMYK);
+    opts.settings.output.destination = profile.into();
+    opts.settings.output.conversion = ColorConversion::PreserveNumbers;
+    opts.settings.output.output_intent = profile.into();
+    opts
+}
+
 pub fn pdf(doc: &Document) -> Result<Vec<u8>> {
     let proof = prepare(doc)?;
     if proof.uncovered.is_some() {
         return Err(issue("The printed artwork does not cover the requested bleed. Extend the artwork or reduce the distance."));
     }
     let drawing = isolated_panel(proof.document, proof.group)?;
-    let options = vectorcraft_pdf::PdfOptions { artboards: Some(vec![proof.board]), ..Default::default() };
-    let bytes = vectorcraft_pdf::export(&drawing, &options).map_err(|e| EngineError::Other(e.to_string()))?;
+    let mut options =
+        if proof.method == cut::BleedMethod::VectorContinuation { print_options(doc, "Artwork with vector bleed") } else { PdfOptions::default() };
+    options.artboards = Some(vec![proof.board]);
+    let report = vectorcraft_pdf::export_with_report(&drawing, &options).map_err(|e| EngineError::Other(e.to_string()))?;
+    if proof.method == cut::BleedMethod::VectorContinuation && (!report.warnings.is_empty() || !report.setting_notes.is_empty()) {
+        return Err(issue(&report.warnings.into_iter().chain(report.setting_notes).collect::<Vec<_>>().join(". ")));
+    }
     cancel::check()?;
-    Ok(bytes)
+    Ok(report.bytes)
 }
 
 fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
     let doc = &s.doc()?.doc;
     let mm = cut::bleed_mm(doc)?;
     if mm == 0.0 {
-        return Ok(json!({"mm":mm,"enabled":false}));
+        return Ok(json!({"mm":mm,"method":cut::bleed_method(doc)?,"enabled":false}));
     }
     let p = prepare(doc)?;
     Ok(p.report(mm))
@@ -177,7 +246,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Set artwork bleed",
             [],
             None,
-            "{mm:number} set the outward distance in millimetres, or zero to turn bleed off",
+            "{mm:number, method?: \"reveal\"|\"vectorContinuation\"} set the outward distance in millimetres, or zero to turn bleed off",
             has_doc,
             cut::set_bleed
         ),

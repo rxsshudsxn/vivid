@@ -3,10 +3,9 @@
 use super::{Result, Session, cut, issue, layout};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use vectorcraft_color::{Paint, cms::GENERIC_CMYK};
+use vectorcraft_color::Paint;
 use vectorcraft_doc::{Document, Node, NodeKind, Symbol, Unit, cancel};
 use vectorcraft_geom::Affine;
-use vectorcraft_pdf::{ColorConversion, Overprint, PdfOptions, Standard};
 
 pub fn sheet_pdf(doc: &Document) -> Result<Vec<u8>> {
     let bleed = cut::bleed_mm(doc)?;
@@ -60,14 +59,7 @@ pub fn sheet_pdf(doc: &Document) -> Result<Vec<u8>> {
     let job = Node::group(sheet.alloc_id(), nodes);
     sheet.insert(Some(layer), 0, job)?;
 
-    let mut opts = PdfOptions { title: Some("Nested print and cut sheet".into()), ..Default::default() };
-    opts.settings.standard = Standard::PdfX4;
-    opts.settings.compatibility = Standard::PdfX4.version();
-    opts.settings.advanced.overprint = Overprint::Preserve;
-    let profile = doc.color_profiles.cmyk.as_deref().unwrap_or(GENERIC_CMYK);
-    opts.settings.output.destination = profile.into();
-    opts.settings.output.conversion = ColorConversion::PreserveNumbers;
-    opts.settings.output.output_intent = profile.into();
+    let opts = super::super::production_bleed::print_options(doc, "Nested print and cut sheet");
     let report = vectorcraft_pdf::export_with_report(&sheet, &opts).map_err(|e| issue(&e.to_string()))?;
     if !report.warnings.is_empty() || !report.setting_notes.is_empty() {
         return Err(issue(&format!(

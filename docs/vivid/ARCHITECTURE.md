@@ -23,6 +23,8 @@ M1 adopted the existing v4 file envelope for `.vivid`. M4 introduced a version 1
 
 M7 builds a disposable stock-sized print document from the M6 layout. It applies each placement translation to the isolated bleed artwork and to the original trim path. The native PDF/X-4 writer embeds the CMYK output intent and preserves the overprinting CutContour separation. [Full sheet PDF](milestones/M7_SHEET_PDF.md)
 
+M8 adds an optional vector continuation method to `bleed.set`. It requires a backmost solid vector field whose path matches the linked mask. The preview worker extends that field behind the panel, exposes existing exterior vectors through the rounded offset and paints the original face through its original mask. The cut exporter always resolves the source mask. Version 4 of `vividCut` stores the explicit method and retains it when the distance is zero. Versions 1–3 retain their original behaviour. Selecting the default method on a clipping link restores version 2 or 3 according to the distance. [D01 qualification](milestones/M8_D07_QUALIFICATION.md)
+
 Preserve supported VectorCraft and DrawCraft input, including resources and retained foreign data. A migration must be version-specific and testable. If an edit or save cannot faithfully represent artwork, identify the affected content and keep the original recoverable.
 
 ## Target command and job lifecycle

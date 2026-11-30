@@ -334,3 +334,39 @@ fn full_sheet_pdf_places_one_cut_per_copy_and_preserves_destination_on_incomplet
     assert!(session.execute("nest.export", &args).unwrap_err().to_string().contains("do not fit"));
     assert_eq!(std::fs::read(path).unwrap(), bytes);
 }
+
+#[test]
+fn vector_continuation_keeps_the_trim_and_recomputes_from_the_current_field() {
+    use crate::cmd::production_bleed;
+    use vectorcraft_doc::NodeId;
+
+    let (mut s, field) = drawing(SLOTTED);
+    s.execute("paint.setStroke", &json!({"ids":[field],"none":true})).unwrap();
+    s.execute("paint.setFill", &json!({"ids":[field],"color":"#132d61"})).unwrap();
+    let stripe = s.execute("path.create", &json!({"d":"M4 32L175 42L175 48L4 38Z"})).unwrap()["id"].clone();
+    s.execute("paint.setStroke", &json!({"ids":[stripe],"none":true})).unwrap();
+    let mask = s.execute("path.create", &json!({"d":SLOTTED})).unwrap()["id"].clone();
+    s.execute("select.set", &json!({"ids":[field,stripe,mask]})).unwrap();
+    s.execute("object.clippingMask.make", &json!({})).unwrap();
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    let original = s.doc().unwrap().doc.clone();
+    let plate = s.execute("cut.inspect", &json!({})).unwrap();
+
+    s.execute("bleed.set", &json!({"mm":3})).unwrap();
+    assert!(production_bleed::prepare(&s.doc().unwrap().doc).unwrap().uncovered.is_some());
+    s.execute("bleed.set", &json!({"mm":3,"method":"vectorContinuation"})).unwrap();
+    let persisted = vectorcraft_format::load(&vectorcraft_format::save_file(&s.doc().unwrap().doc)).unwrap();
+    let proof = production_bleed::prepare(&persisted).unwrap();
+    assert!(proof.uncovered.is_none());
+    assert_eq!(persisted.layers, original.layers);
+    assert_eq!(proof.document.node(NodeId(stripe.as_u64().unwrap())), original.node(NodeId(stripe.as_u64().unwrap())));
+    assert_eq!(s.execute("cut.inspect", &json!({})).unwrap(), plate);
+    s.execute("bleed.set", &json!({"mm":1})).unwrap();
+    assert_eq!(s.execute("bleed.inspect", &json!({})).unwrap()["method"], "vectorContinuation");
+    s.execute("object.move", &json!({"ids":[field],"dx":3,"dy":0})).unwrap();
+    assert!(production_bleed::prepare(&s.doc().unwrap().doc).is_err());
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(production_bleed::prepare(&s.doc().unwrap().doc).unwrap().uncovered.is_none());
+    s.execute("bleed.set", &json!({"mm":0,"method":"reveal"})).unwrap();
+    assert_eq!(s.doc().unwrap().doc.extra["vividCut"], original.extra["vividCut"]);
+}
