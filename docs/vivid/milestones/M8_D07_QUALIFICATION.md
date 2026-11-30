@@ -141,3 +141,18 @@ The release macOS app saved a new native copy with method `vectorContinuation`, 
 | Cut plate | The 383.10658 × 321.17275 mm page, drawing commands and named `CutContour` separation match the approved cut plate. There is one closed stroke. Its 25,557 inked pixels at 300 dpi match the reference exactly. All four process plates are blank. |
 
 Private evidence lives in `local-evidence/m8/native-continuation/`. Open `Kawasaki-native-3mm.vivid` in Output to review the saved setting. The `desktop-exports` folder holds both PDFs. Run the private `verify.py` script with pypdf, NumPy, Pillow and Ghostscript available to repeat the comparison to the earlier full-size proofs. The Output screenshot, accessibility tree, Save dialog captures and machine-readable measurements are alongside the script. Physical print and cutter registration remain open for shop qualification.
+
+### Four-copy A1 shop proof
+
+The packaged macOS build from the native vector continuation checkpoint was used for this document-only run. The proof uses A1 landscape (841 × 594 mm), four upright copies, 5 mm bleed-envelope spacing and a minimum 10 mm stock margin. These are provisional shop-proof settings. The saved sheet retains the single approved group and mask, the 3 mm continuation method and the original artwork tree. Reopening the native sheet resolved all four placements. The desktop Output accessibility tree identified each linked copy individually. **Export sheet PDF…** produced the combined sheet through the native Save dialog.
+
+| Measured on the exported PDF | Result |
+| --- | --- |
+| Origins of the bleed envelopes, from stock top left | X = 10.000 and 354.718 mm, Y = 10.000 and 292.783 mm |
+| Bleed-envelope clearance | 5.000 mm between columns and between rows. Left and top margins are 10.000 mm, right 146.564 mm and bottom 23.433 mm. |
+| Clearance between the actual curved outlines | Approximately 45.14 mm between the nearest bleed edges and 51.14 mm between the nearest cut paths. Measured on the transformed PDF curves, subdivided to 0.005 pt. |
+| Artwork | Both clipping paths and all 39 vector fills per copy match the single-panel proof under translation within 0.002 pt. Process paint values and fill rules match. The extremal bleed measures 2.9995–3.0004 mm. |
+| Cut and overprint | Four closed, 0.25 pt, 100% overprinting strokes on the named CutContour separation. Their coordinates match the approved single plate at all four placements. At 180 dpi the separated spot contains four connected outlines. Omitting the cut strokes changes zero pixels on all four process plates. |
+| Delivery | One full-size PDF/X-4 page with the approved panel's embedded generic CMYK output intent. Stock, trim and bleed boxes match A1. Cutter-specific registration marks and physical press settings remain with the shop. |
+
+The private sheet, actual Output capture and accessibility tree, desktop Save dialog evidence, combined PDF, plate thumbnail and independent verifier are under `local-evidence/m8/kawasaki-a1/`. Run the private `verify.py` with the same dependencies as the single-panel audit. The trial reused the existing release. The verification covered this document and its exports. Physical registration and colour on the chosen stock await the shop proof.
