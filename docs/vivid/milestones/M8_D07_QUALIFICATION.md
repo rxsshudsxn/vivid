@@ -266,3 +266,18 @@ The packaged Vivid CLI reopened both revised native files and exported separate 
 The private `remaining-bleed/` folder contains the current per-piece proofs, the revised review booklet (pages 3 and 4), `White edge comparison.png` showing K01, K02 and K11, and `Bleed review decisions.json`. The former black bleed proofs are archived separately.
 
 On 1 December 2026 the operator passed the revised K01 and K02 proofs with the K11-style white bleed. All 29 individual Kawasaki bleed proofs now have visual approval. Stock width is pending and whole-kit nesting remains on hold.
+
+### Whole kit on 1230 mm stock
+
+The operator selected 1230 mm stock width. The qualification assumed continuous stock length, one upright copy of each of the 29 approved pieces, 3 mm bleed, 5 mm between bleed envelopes and 10 mm stock margins. A deterministic rectangle packing pass tried 390 orderings and yielded a 2224 mm cut length, rounded up to the next millimetre. Its rectangles enclose the actual PDF bleed clip and original face bounds. This is a feasible layout at original scale. Global packing optimality was not evaluated.
+
+The sheet uses Vivid's existing linked native document placement. Each of its 29 individual panel files contains the approved print artwork, bleed treatment and cut geometry. The sheet holds one translation-only placement per panel and relative paths to its sibling panel directory. A native save and reopen preceded the ordinary document PDF export, which reported zero warnings. This workflow supports editing the local panel documents and refreshing their links. The dedicated Nest control still supports two distinct source groups. The package uses prepared panel sources, including the individually qualified static bleed geometry.
+
+| Export check | Result |
+| --- | --- |
+| Stock and clearances | One 1230 × 2224 mm page. Across 406 distinct piece pairs the smallest distance between protected rectangles was 5.008 mm. The smallest edge margin was 10.000 mm to three decimals. |
+| Cut geometry | All 29 perimeters and five inner cuts matched the approved assembly paths after translation within 0.00090 pt. Each used 100% CutContour at 0.25 pt with stroke overprint. |
+| Print appearance | The CMYK output profile matched the approved single-piece print PDFs. Independent imposition of those proofs and of the approved cut forms used the saved placements. At 72 dpi the native export differed by more than 8/255 at 101 cyan, 93 magenta, 57 yellow, 93 black and 28 spot pixels. Every such sample was within the local value range of the reference's one-pixel neighbourhood to the same tolerance. |
+| Desktop | The packaged macOS app opened the linked sheet in Output. Its artboard inspector showed 1230 × 2224 mm, and its linked-files preflight passed. The individual source raster resolution finding for K13 remains recorded. |
+
+Private evidence under `local-evidence/m8/whole-artboard/roll-1230/` includes the editable sheet with its `panels/` directory, native PDF export, Output capture and accessibility tree. The private scripts `layout.py`, `native.py`, `verify.py` and `separations.py` reproduce placement, native export, curve checks and separation comparisons. No shop registration or physical cut was tested.
