@@ -1,8 +1,9 @@
-//! A read-only sheet view. A worker renders one linked panel. All instances
-//! share its texture and use placements calculated in physical document units.
+//! A read-only sheet view. A worker renders each source once. Its copies share
+//! the texture and use placements calculated in physical document units.
 use crate::VectorcraftApp;
 use craft::ui::buttons::Button;
-use craft::ui::contract::{Bind, Show as _};
+use craft::ui::choice::Checkbox;
+use craft::ui::contract::{Bind, Props as _, Show as _};
 use craft::ui::display::Text;
 use craft::ui::text::NumberField;
 use egui::{Context, Ui};
@@ -13,7 +14,7 @@ use vectorcraft_engine::cmd::{production_cut as cut, production_nest as nest};
 
 struct Preview {
     layout: nest::Layout,
-    texture: egui::TextureHandle,
+    textures: Vec<egui::TextureHandle>,
 }
 type ResultView = Result<Arc<Preview>, String>;
 #[derive(Clone)]
@@ -42,11 +43,14 @@ fn job(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
             let result = vectorcraft_engine::guard::catch_panic(|| {
                 cancel::scope(&task.token, None, || {
                     let layout = nest::layout(&source).map_err(|e| e.to_string())?;
-                    let b = layout.source_bounds;
-                    let image = vectorcraft_render::Renderer::new().render_region(&layout.artwork, b, 768. / b.width().max(b.height()), false);
-                    cancel::check().map_err(|e| e.to_string())?;
-                    let texture = ctx.load_texture("Linked panel", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR);
-                    Ok(Arc::new(Preview { layout, texture }))
+                    let mut textures = Vec::new();
+                    for panel in &layout.panels {
+                        cancel::check().map_err(|e| e.to_string())?;
+                        let b = panel.bounds;
+                        let image = vectorcraft_render::Renderer::new().render_region(&panel.artwork, b, 768. / b.width().max(b.height()), false);
+                        textures.push(ctx.load_texture("Linked panel", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR));
+                    }
+                    Ok(Arc::new(Preview { layout, textures }))
                 })
             })
             .unwrap_or_else(|_| Err("Could not prepare the nested sheet.".into()));
@@ -74,6 +78,21 @@ fn run(app: &mut VectorcraftApp, cmd: &str, args: Value) {
     }
 }
 
+fn setting(ui: &mut Ui, key: &str, label: &'static str, value: f64, max: f64) -> Option<Value> {
+    let (min, unit) = match key {
+        "quantity" => (1., ""),
+        "widthMm" | "heightMm" => (0.001, "mm"),
+        _ => (0., "mm"),
+    };
+    let new = ui
+        .horizontal(|ui| {
+            Text::new(label).show(ui);
+            NumberField::new(label, Bind::given(Some(value))).unit(unit).range(min..=max).show(ui).events.committed().copied().flatten()
+        })
+        .inner?;
+    (new != value).then(|| if key == "quantity" { json!(new.round() as u32) } else { json!(new) })
+}
+
 pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     let Some(st) = app.session.active() else { return };
     match nest::settings(&st.doc) {
@@ -83,26 +102,52 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
             for (key, label, value, max) in [
                 ("widthMm", tl!("Sheet width"), s.width_mm, 100000.),
                 ("heightMm", tl!("Sheet height"), s.height_mm, 100000.),
-                ("quantity", tl!("Copies"), f64::from(s.quantity), f64::from(nest::LIMIT)),
+                (
+                    "quantity",
+                    if sheet.second_panel.is_some() { tl!("First panel copies") } else { tl!("Copies") },
+                    f64::from(s.quantity),
+                    f64::from(nest::LIMIT),
+                ),
                 ("spacingMm", tl!("Copy spacing"), s.spacing_mm, 100000.),
                 ("marginMm", tl!("Edge margin"), s.margin_mm, 100000.),
             ] {
-                let edit = ui
-                    .horizontal(|ui| {
-                        Text::new(label).show(ui);
-                        let (min, unit) = match key {
-                            "quantity" => (1.0, ""),
-                            "widthMm" | "heightMm" => (0.001, "mm"),
-                            _ => (0.0, "mm"),
-                        };
-                        NumberField::new(label, Bind::given(Some(value))).unit(unit).range(min..=max).show(ui).events.committed().copied().flatten()
-                    })
-                    .inner;
-                if let Some(new) = edit
-                    && value != new
-                {
-                    let arg = if key == "quantity" { json!(new.round() as u32) } else { json!(new) };
+                if let Some(arg) = setting(ui, key, label, value, max) {
                     run(app, "nest.set", json!({(key):arg}));
+                }
+            }
+            if let Some(panel) = sheet.second_panel {
+                let name = app.session.active().and_then(|s| s.doc.node(panel.group)).and_then(|n| n.name.as_deref());
+                Text::new(format!("{} · {} {}", tl!("Second panel"), name.unwrap_or(""), panel.group)).show(ui);
+                for (key, label, value, max) in [
+                    ("quantity", tl!("Second panel copies"), f64::from(panel.quantity), f64::from(nest::LIMIT)),
+                    ("bleedMm", tl!("Second panel bleed"), panel.bleed_mm, f64::MAX),
+                ] {
+                    if let Some(arg) = setting(ui, key, label, value, max) {
+                        run(app, "nest.set", json!({"secondPanel":{(key):arg}}));
+                    }
+                }
+                let on = panel.method == cut::BleedMethod::VectorContinuation;
+                if let Some(&new) = Checkbox::new(Bind::given(on)).label(tl!("Second panel vector continuation").to_owned()).show(ui).events.landed()
+                {
+                    let method = if new { cut::BleedMethod::VectorContinuation } else { cut::BleedMethod::Reveal };
+                    run(app, "nest.set", json!({"secondPanel":{"method":method}}));
+                }
+                if Button::new(tl!("Remove second panel")).show(ui).clicked() {
+                    run(app, "nest.set", json!({"secondPanel":null}));
+                }
+            } else {
+                let selection = app.session.active().and_then(|s| match s.selection.objects.as_slice() {
+                    [id] if *id != sheet.group
+                        && s.doc.node(*id).is_some_and(|n| matches!(n.kind, vectorcraft_doc::NodeKind::Group { clip: true, .. })) =>
+                    {
+                        Some(*id)
+                    }
+                    _ => None,
+                });
+                if Button::new(tl!("Add selected clipping group")).enabled(selection.is_some()).show(ui).clicked()
+                    && let Some(group) = selection
+                {
+                    run(app, "nest.set", json!({"secondPanel":{"group":group}}));
                 }
             }
             if Button::new(tl!("Export sheet PDF…")).show(ui).clicked() {
@@ -163,12 +208,12 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
         stock.width_mm,
         stock.height_mm,
         placed,
-        stock.quantity,
+        layout.sheet.quantity(),
         tl!("placed")
     ))
     .show(ui);
-    if placed < stock.quantity as usize {
-        Text::new(format!("{} {}", stock.quantity as usize - placed, tl!("copies do not fit on this sheet."))).show(ui);
+    for (group, missing) in layout.missing() {
+        Text::new(format!("{} {} · {} {}", tl!("Panel"), group, missing, tl!("copies do not fit on this sheet."))).show(ui);
     }
     let area = ui.available_rect_before_wrap().shrink(12.);
     if !area.is_positive() {
@@ -185,7 +230,10 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
             rect.min + egui::vec2((b.x0 * scale) as f32, (b.y0 * scale) as f32),
             egui::vec2((b.width() * scale) as f32, (b.height() * scale) as f32),
         );
-        ui.put(target, egui::Image::new(&p.texture).fit_to_exact_size(target.size()).alt_text(format!("{} {}", tl!("Linked copy"), copy.copy)));
+        ui.put(
+            target,
+            egui::Image::new(&p.textures[copy.panel]).fit_to_exact_size(target.size()).alt_text(format!("{} {}", tl!("Linked copy"), copy.copy)),
+        );
     }
     true
 }

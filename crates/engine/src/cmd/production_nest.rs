@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use vectorcraft_doc::{Document, NodeId, Unit, cancel};
-use vectorcraft_geom::Rect;
+use vectorcraft_geom::{PathData, Rect};
 
 const KEY: &str = "vividNest";
 pub const LIMIT: u32 = 1000;
@@ -56,20 +56,89 @@ impl Stock {
 pub struct Sheet {
     version: u32,
     source: NodeId,
-    group: NodeId,
+    pub group: NodeId,
     artboard: u32,
     pub stock: Stock,
+    #[serde(default, rename = "secondPanel", skip_serializing_if = "Option::is_none")]
+    pub second_panel: Option<SheetPanel>,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SheetPanel {
+    pub group: NodeId,
+    source: NodeId,
+    artboard: u32,
+    pub bleed_mm: f64,
+    pub method: cut::BleedMethod,
+    pub quantity: u32,
+}
+
+impl Sheet {
+    pub fn quantity(&self) -> u32 {
+        self.stock.quantity.saturating_add(self.second_panel.map_or(0, |p| p.quantity))
+    }
+
+    fn validate(&self) -> Result<()> {
+        self.stock.validate()?;
+        if let Some(p) = self.second_panel
+            && (p.group == self.group
+                || p.source == self.source
+                || p.quantity == 0
+                || self.quantity() > LIMIT
+                || !p.bleed_mm.is_finite()
+                || p.bleed_mm < 0.)
+        {
+            return Err(issue("Choose distinct panels, valid bleed and between 1 and 1000 copies in total."));
+        }
+        Ok(())
+    }
 }
 
 pub fn settings(doc: &Document) -> Result<Option<Sheet>> {
     let Some(value) = doc.extra.get(KEY) else { return Ok(None) };
     let sheet: Sheet =
         serde_json::from_value(value.clone()).map_err(|_| issue("Unrecognised nesting settings. Open the drawing in a compatible Vivid version."))?;
-    if sheet.version != 1 {
+    if !matches!((sheet.version, sheet.second_panel), (1, None) | (2, Some(_))) {
         return Err(issue("Unsupported nesting settings version."));
     }
-    sheet.stock.validate()?;
+    sheet.validate()?;
     Ok(Some(sheet))
+}
+
+/// Bind the mask once. Subsequent settings edits must never retarget a missing mask.
+fn update_second(doc: &Document, existing: Option<SheetPanel>, args: &Value) -> Result<Option<SheetPanel>> {
+    if args.is_null() {
+        return Ok(None);
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Changes {
+        group: Option<NodeId>,
+        artboard: Option<usize>,
+        quantity: Option<u32>,
+        bleed_mm: Option<f64>,
+        method: Option<cut::BleedMethod>,
+    }
+    let change: Changes = serde_json::from_value(args.clone()).map_err(|_| issue("Invalid second panel settings."))?;
+    let mut panel = match existing {
+        Some(panel) => {
+            if change.group.is_some_and(|id| id != panel.group) || change.artboard.is_some() {
+                return Err(issue("Remove the second panel before linking a different source."));
+            }
+            panel
+        }
+        None => {
+            let group = change.group.ok_or_else(|| issue("Choose a second clipping group."))?;
+            let source = cut::mask_id(doc, group)?;
+            let board = cut::source_board(doc, source, Some(group), args)?;
+            SheetPanel { group, source, artboard: board.id, quantity: 1, bleed_mm: 0., method: cut::BleedMethod::Reveal }
+        }
+    };
+    panel.quantity = change.quantity.unwrap_or(panel.quantity);
+    panel.bleed_mm = change.bleed_mm.unwrap_or(panel.bleed_mm);
+    panel.method = change.method.unwrap_or(panel.method);
+    Ok(Some(panel))
 }
 
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
@@ -85,15 +154,21 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
                 group: c.clip_group.ok_or_else(|| issue("Link a clipping boundary before nesting copies."))?,
                 artboard: c.board.id,
                 stock: Stock::default(),
+                second_panel: None,
             }
         }
     };
     let mut stock = json!(sheet.stock);
     for (k, v) in p.as_object().ok_or_else(|| issue("Supply sheet settings as an object."))? {
-        stock[k] = v.clone();
+        if k == "secondPanel" {
+            sheet.second_panel = update_second(doc, sheet.second_panel, v)?;
+            sheet.version = if sheet.second_panel.is_some() { 2 } else { 1 };
+        } else {
+            stock[k] = v.clone();
+        }
     }
     sheet.stock = serde_json::from_value(stock).map_err(|_| issue("Invalid sheet settings. Use millimetres and a whole quantity."))?;
-    sheet.stock.validate()?;
+    sheet.validate()?;
     if existing.as_ref() != Some(&sheet) {
         s.edit("Set nested sheet", |doc, _| {
             doc.extra.insert(KEY.into(), json!(sheet));
@@ -104,65 +179,122 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Placement {
     pub copy: u32,
+    pub panel: usize,
+    pub group: NodeId,
+    pub source_copy: u32,
     pub bounds: Rect,
 }
 
-pub struct Layout {
+pub struct PanelArt {
     pub artwork: Arc<Document>,
+    pub bounds: Rect,
+    trim: PathData,
+    pub group: NodeId,
+    bleed_mm: f64,
+    quantity: u32,
+}
+
+pub struct Layout {
+    pub panels: Vec<PanelArt>,
     pub source_bounds: Rect,
     pub copies: Vec<Placement>,
     pub sheet: Sheet,
 }
 
 impl Layout {
+    pub fn missing(&self) -> Vec<(NodeId, u32)> {
+        self.panels
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| {
+                let missing = p.quantity - self.copies.iter().filter(|c| c.panel == i).count() as u32;
+                (missing > 0).then_some((p.group, missing))
+            })
+            .collect()
+    }
+
     pub fn report(&self) -> Value {
         json!({"units":"pt","settings":self.sheet,"sourceBounds":self.source_bounds,"placements":self.copies,
-               "placed":self.copies.len(),"unplaced":self.sheet.stock.quantity as usize-self.copies.len()})
+               "placed":self.copies.len(),"unplaced":self.sheet.quantity() as usize-self.copies.len(),
+               "missingByGroup":self.missing()})
     }
+}
+
+fn prepare(doc: &Document, panel: SheetPanel) -> Result<PanelArt> {
+    let contour = cut::resolve_source(doc, panel.source, Some(panel.group), panel.artboard)?;
+    let proof = bleed::prepare_source(doc, &contour, panel.bleed_mm, panel.method)?;
+    if proof.uncovered.is_some() {
+        return Err(issue("The panel artwork does not cover its bleed. Extend the artwork or reduce the bleed."));
+    }
+    Ok(PanelArt {
+        artwork: bleed::isolated_panel(proof.document, panel.group)?,
+        bounds: proof.bounds,
+        trim: contour.path.clone(),
+        group: panel.group,
+        bleed_mm: panel.bleed_mm,
+        quantity: panel.quantity,
+    })
 }
 
 pub fn layout(doc: &Document) -> Result<Layout> {
     cancel::check()?;
     let sheet = settings(doc)?.ok_or_else(|| issue("Create a nested sheet first."))?;
-    let c = cut::resolve(doc)?;
+    let c = cut::resolve(doc).map_err(|e| issue(&format!("Panel {}: {e}", sheet.group)))?;
     if (c.source.id, c.clip_group, c.board.id) != (sheet.source, Some(sheet.group), sheet.artboard) {
-        return Err(issue("The sheet's original clipping boundary is no longer linked. Restore it or remove the sheet and start again."));
+        return Err(issue(&format!("Panel {}: the original clipping boundary is no longer linked. Restore it or remove the sheet.", sheet.group)));
     }
-    let panel = bleed::prepare_panel(doc, cut::bleed_mm(doc)?)?;
-    if panel.uncovered.is_some() {
-        return Err(issue("The panel artwork does not cover its bleed. Extend the artwork or reduce the bleed."));
+    let first = SheetPanel {
+        group: sheet.group,
+        source: sheet.source,
+        artboard: sheet.artboard,
+        quantity: sheet.stock.quantity,
+        bleed_mm: cut::bleed_mm(doc)?,
+        method: cut::bleed_method(doc)?,
+    };
+    let mut panels = Vec::new();
+    for panel in std::iter::once(first).chain(sheet.second_panel) {
+        panels.push(prepare(doc, panel).map_err(|e| match e {
+            EngineError::Other(reason) => issue(&format!("Panel {}: {reason}", panel.group)),
+            other => other,
+        })?);
     }
-    let b = panel.bounds;
+    let source_bounds = panels[0].bounds;
     let stock = sheet.stock;
     let pt = Unit::Millimeters.points();
     let margin = stock.margin_mm * pt;
     let gap = stock.spacing_mm * pt;
-    let mut copies = Vec::new();
-    let mut column = 0u32;
-    let mut row = 0u32;
-    // Identical upright envelopes fill rows from the top left. Compute positions
-    // from integer indices to avoid accumulating error across long runs.
-    let x = |i: u32| margin + f64::from(i) * (b.width() + gap);
-    let y = |i: u32| margin + f64::from(i) * (b.height() + gap);
     let right = stock.width_mm * pt - margin;
     let bottom = stock.height_mm * pt - margin;
-    for copy in 1..=stock.quantity {
-        cancel::check()?;
-        if x(column) + b.width() > right + 1e-9 {
-            column = 0;
-            row += 1;
+    let mut copies = Vec::new();
+    let (mut x, mut y, mut row_height) = (margin, margin, 0.0_f64);
+    // Native coordinates increase downwards. All panels in a row share its maximum height.
+    for (index, panel) in panels.iter().enumerate() {
+        let (w, h) = (panel.bounds.width(), panel.bounds.height());
+        for source_copy in 1..=panel.quantity {
+            cancel::check()?;
+            if margin + w > right + 1e-9 || y + h > bottom + 1e-9 {
+                break;
+            }
+            if x + w > right + 1e-9 {
+                let next_y = y + row_height + gap;
+                if next_y + h > bottom + 1e-9 {
+                    break;
+                }
+                y = next_y;
+                x = margin;
+                row_height = 0.;
+            }
+            let copy = copies.len() as u32 + 1;
+            copies.push(Placement { copy, panel: index, group: panel.group, source_copy, bounds: Rect::new(x, y, x + w, y + h) });
+            x += w + gap;
+            row_height = row_height.max(h);
+            cancel::progress(u64::from(copy), u64::from(sheet.quantity()), "Nested copies");
         }
-        if x(column) + b.width() > right + 1e-9 || y(row) + b.height() > bottom + 1e-9 {
-            break;
-        }
-        copies.push(Placement { copy, bounds: Rect::new(x(column), y(row), x(column) + b.width(), y(row) + b.height()) });
-        cancel::progress(u64::from(copy), u64::from(stock.quantity), "Nested copies");
-        column += 1;
     }
-    cancel::check()?;
-    Ok(Layout { artwork: bleed::isolated_panel(panel.document, sheet.group)?, source_bounds: b, copies, sheet })
+    Ok(Layout { panels, source_bounds, copies, sheet })
 }
 
 pub(super) fn specs() -> Vec<CommandSpec> {
@@ -172,7 +304,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Set nested sheet",
             [],
             None,
-            "{widthMm?,heightMm?,spacingMm?,marginMm?,quantity?} create or adjust the linked upright sheet",
+            "{widthMm?,heightMm?,spacingMm?,marginMm?,quantity?,secondPanel?} adjust the sheet; secondPanel accepts group, artboard index, quantity, bleedMm and method, or null to remove",
             has_doc,
             set
         ),

@@ -370,3 +370,43 @@ fn vector_continuation_keeps_the_trim_and_recomputes_from_the_current_field() {
     s.execute("bleed.set", &json!({"mm":0,"method":"reveal"})).unwrap();
     assert_eq!(s.doc().unwrap().doc.extra["vividCut"], original.extra["vividCut"]);
 }
+
+#[test]
+fn mixed_sheet_resolves_two_independent_masks_and_restores_the_single_sheet() {
+    use crate::cmd::production_nest as nest;
+    let (mut s, first, _, field) = clipped_drawing(SLOTTED);
+    s.execute("paint.setStroke", &json!({"ids":[field],"none":true})).unwrap();
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    s.execute("bleed.set", &json!({"mm":3})).unwrap();
+    s.execute("nest.set", &json!({"quantity":2})).unwrap();
+    let legacy = s.doc().unwrap().doc.extra["vividNest"].clone();
+    let art = s.execute("path.create", &json!({"d":"M4 4L175 4L175 104L4 104Z"})).unwrap()["id"].clone();
+    s.execute("paint.setStroke", &json!({"ids":[art],"none":true})).unwrap();
+    let mask = s.execute("path.create", &json!({"d":"M25 20L110 25L70 79Z"})).unwrap()["id"].clone();
+    s.execute("select.set", &json!({"ids":[art,mask]})).unwrap();
+    let second = s.execute("object.clippingMask.make", &json!({})).unwrap()["id"].clone();
+    s.execute("nest.set", &json!({"secondPanel":{"group":second,"bleedMm":2}})).unwrap();
+    let original = s.doc().unwrap().doc.clone();
+    let sheet = nest::layout(&original).unwrap();
+    assert_eq!(sheet.copies.iter().map(|p| json!(p.group)).collect::<Vec<_>>(), [first.clone(), first, second.clone()]);
+    let mut new = Session::new();
+    new.add_document(vectorcraft_format::load(&vectorcraft_format::save_file(&original)).unwrap(), None);
+    assert_eq!(sheet.report(), new.execute("nest.inspect", &json!({})).unwrap());
+    new.execute("path.moveAnchor", &json!({"id":mask,"anchor":1,"x":118,"y":24})).unwrap();
+    let edited = nest::layout(&new.doc().unwrap().doc).unwrap();
+    assert_eq!(sheet.copies[0].bounds, edited.copies[0].bounds);
+    assert_eq!(sheet.copies[1].bounds, edited.copies[1].bounds);
+    assert_ne!(sheet.copies[2].bounds, edited.copies[2].bounds);
+    new.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(sheet.report(), new.execute("nest.inspect", &json!({})).unwrap());
+    let dir = vectorcraft_testkit::TempDir::new("vivid-mixed-sheet");
+    let output = dir.join("sheet.pdf");
+    new.execute("nest.export", &json!({"path":output})).unwrap();
+    let bytes = std::fs::read(&output).unwrap();
+    new.execute("object.move", &json!({"ids":[art],"dx":160,"dy":0})).unwrap();
+    let err = new.execute("nest.export", &json!({"path":output})).unwrap_err().to_string();
+    assert!(err.contains(&format!("Panel #{second}")) && err.contains("cover"), "{err}");
+    assert_eq!(std::fs::read(output).unwrap(), bytes);
+    new.execute("nest.set", &json!({"secondPanel":null})).unwrap();
+    assert_eq!(new.doc().unwrap().doc.extra["vividNest"], legacy);
+}

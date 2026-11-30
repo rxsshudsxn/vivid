@@ -125,7 +125,10 @@ pub fn prepare(doc: &Document) -> Result<Proof> {
 }
 
 pub(super) fn prepare_panel(doc: &Document, mm: f64) -> Result<Proof> {
-    let cut = cut::resolve(doc)?;
+    prepare_source(doc, &cut::resolve(doc)?, mm, cut::bleed_method(doc)?)
+}
+
+pub(super) fn prepare_source(doc: &Document, cut: &cut::Contour<'_>, mm: f64, method: cut::BleedMethod) -> Result<Proof> {
     let group = cut.clip_group.ok_or_else(|| issue("Bleed needs a linked clipping boundary."))?;
     let ancestry = doc.ancestry(group).ok_or_else(|| issue("The linked clipping group is missing."))?;
     for id in ancestry {
@@ -156,10 +159,9 @@ pub(super) fn prepare_panel(doc: &Document, mm: f64) -> Result<Proof> {
     if !cut.board.rect.contains_rect(bounds) {
         return Err(issue("The requested bleed extends beyond the linked artboard."));
     }
-    let method = cut::bleed_method(doc)?;
     let mut drawing = doc.clone();
     let uncovered = if method == cut::BleedMethod::VectorContinuation && mm > 0.0 {
-        continue_vectors(&mut drawing, doc, &cut, group)?;
+        continue_vectors(&mut drawing, doc, cut, group)?;
         None
     } else {
         reveal_coverage(doc, group, cut.path, &expanded)?

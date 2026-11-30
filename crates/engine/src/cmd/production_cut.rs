@@ -69,7 +69,7 @@ pub struct Contour<'a> {
 
 /// The renderer clips a group's contents with its first child, including imported
 /// paths without a clipping flag. Keep both IDs so a replacement never retargets Cut.
-fn mask_id(doc: &Document, group: NodeId) -> Result<NodeId> {
+pub(super) fn mask_id(doc: &Document, group: NodeId) -> Result<NodeId> {
     let Some(NodeKind::Group { children, clip: true }) = doc.node(group).map(|n| &n.kind) else {
         return Err(issue("Cut requires the original clipping group. Select a clipping group or restore it with Undo."));
     };
@@ -144,12 +144,31 @@ fn boundary(doc: &Document, id: NodeId, clip_group: Option<NodeId>) -> Result<(&
 
 pub fn resolve(doc: &Document) -> Result<Contour<'_>> {
     let link = link(doc)?.ok_or_else(|| issue("Select a closed path and link its cut contour."))?;
-    let (source, path, bounds) = boundary(doc, link.source, link.clip_group)?;
-    let board = doc.artboards.iter().find(|a| a.id == link.artboard).ok_or_else(|| issue("The linked cut artboard is missing."))?;
+    resolve_source(doc, link.source, link.clip_group, link.artboard)
+}
+
+pub(super) fn resolve_source(doc: &Document, id: NodeId, group: Option<NodeId>, artboard: u32) -> Result<Contour<'_>> {
+    let (source, path, bounds) = boundary(doc, id, group)?;
+    let board = doc.artboards.iter().find(|a| a.id == artboard).ok_or_else(|| issue("The linked cut artboard is missing."))?;
     if !board.rect.contains_rect(bounds) {
         return Err(issue("The cut contour extends beyond its linked artboard."));
     }
-    Ok(Contour { source, path, bounds, board, clip_group: link.clip_group })
+    Ok(Contour { source, path, bounds, board, clip_group: group })
+}
+
+pub(super) fn source_board<'a>(doc: &'a Document, source: NodeId, clip_group: Option<NodeId>, p: &Value) -> Result<&'a Artboard> {
+    let (_, _, bounds) = boundary(doc, source, clip_group)?;
+    Ok(if let Some(value) = p.get("artboard") {
+        let i = value.as_u64().and_then(|i| usize::try_from(i).ok()).ok_or_else(|| issue("Give a zero-based artboard index."))?;
+        doc.artboards.get(i).filter(|a| a.rect.contains_rect(bounds)).ok_or_else(|| issue("The boundary must fit inside the chosen artboard."))?
+    } else {
+        let mut possible = doc.artboards.iter().filter(|a| a.rect.contains_rect(bounds));
+        let board = possible.next().ok_or_else(|| issue("The boundary must fit on one artboard."))?;
+        if possible.next().is_some() {
+            return Err(issue("The boundary fits multiple artboards. Specify the artboard index."));
+        }
+        board
+    })
 }
 
 fn attach(s: &mut Session, p: &Value, use_mask: bool) -> Result<Value> {
@@ -159,18 +178,7 @@ fn attach(s: &mut Session, p: &Value, use_mask: bool) -> Result<Value> {
     }
     let [selected] = st.selection.objects.as_slice() else { return Err(issue("Select exactly one cut boundary.")) };
     let (source, clip_group) = if use_mask { (mask_id(&st.doc, *selected)?, Some(*selected)) } else { (*selected, None) };
-    let (_, _, bounds) = boundary(&st.doc, source, clip_group)?;
-    let board = if let Some(value) = p.get("artboard") {
-        let i = value.as_u64().and_then(|i| usize::try_from(i).ok()).ok_or_else(|| issue("Give a zero-based artboard index."))?;
-        st.doc.artboards.get(i).filter(|a| a.rect.contains_rect(bounds)).ok_or_else(|| issue("The boundary must fit inside the chosen artboard."))?
-    } else {
-        let mut possible = st.doc.artboards.iter().filter(|a| a.rect.contains_rect(bounds));
-        let board = possible.next().ok_or_else(|| issue("The boundary must fit on one artboard."))?;
-        if possible.next().is_some() {
-            return Err(issue("The boundary fits multiple artboards. Specify the artboard index."));
-        }
-        board
-    };
+    let board = source_board(&st.doc, source, clip_group, p)?;
     let value = json!(Link { version: if use_mask { 2 } else { 1 }, source, artboard: board.id, clip_group, bleed_mm: None, method: None });
     s.edit("Link cut contour", |doc, _| {
         doc.extra.insert(KEY.into(), value.clone());

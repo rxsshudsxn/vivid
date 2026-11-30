@@ -25,6 +25,8 @@ M7 builds a disposable stock-sized print document from the M6 layout. It applies
 
 M8 adds an optional vector continuation method to `bleed.set`. It requires a backmost solid vector field whose path matches the linked mask. The preview worker extends that field behind the panel, exposes existing exterior vectors through the rounded offset and paints the original face through its original mask. The cut exporter always resolves the source mask. Version 4 of `vividCut` stores the explicit method and retains it when the distance is zero. Versions 1–3 retain their original behaviour. Selecting the default method on a clipping link restores version 2 or 3 according to the distance. [D01 qualification](milestones/M8_D07_QUALIFICATION.md)
 
+A single-source sheet retains version 1 of `vividNest`. Adding a second clipping group upgrades the sheet extension to version 2. Its `secondPanel` stores the second group, original mask, artboard, bleed distance, method and quantity. The first panel continues to use its original cut and bleed link. Removing the second entry restores the version 1 representation. Each placement identifies its source group and its copy number within that group. The sheet worker resolves each group’s current geometry and renders one preview per source. Upright placements share stock, spacing and margins and wrap by the tallest bleed envelope in the row. The PDF writer pairs each artwork instance with its own translated trim path.
+
 Preserve supported VectorCraft and DrawCraft input, including resources and retained foreign data. A migration must be version-specific and testable. If an edit or save cannot faithfully represent artwork, identify the affected content and keep the original recoverable.
 
 ## Target command and job lifecycle
