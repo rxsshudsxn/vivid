@@ -22,7 +22,7 @@ Vivid is a general-purpose vector design application for people who both draw ar
 | --- | --- | --- |
 | Cut | Derive editable production settings and a reproducible cut contour from eligible artwork. | Changing the source updates the contour. The original paths remain editable. An unsupported contour produces an actionable finding. |
 | Bleed | Extend printable coverage past the intended trim or cut boundary by a specified physical distance. | Preview and export agree on coverage. Where the art cannot supply the requested bleed, the user sees the affected instance and reason. |
-| Nest | Arrange linked instances on stock within specified margins, spacing and allowed rotations. | Running again with the same inputs gives the same placements. Placed pieces respect the constraints, and any unplaced quantity is reported. |
+| Nest | Arrange linked instances by their actual outer bleed contours, or their cut contours at zero bleed. Allow adjacent pieces to occupy each other’s bounding rectangles while preserving physical spacing, stock margins and permitted orientations. | Running again with the same inputs gives the same placements. Placed pieces respect the constraints, and any unplaced quantity is reported. |
 | Print-ready export | Deliver output against an explicit print specification and report limits before delivery. | A representative exported file is independently checked for physical dimensions, trim and bleed boxes, inks, profiles and cut paths as applicable to that job. |
 
 ## Agents and local operation

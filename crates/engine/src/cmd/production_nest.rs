@@ -1,5 +1,6 @@
 //! One saved, fixed-orientation repeat sheet. Copies are addressed by source link
 //! and one-based ordinal. Only stock settings and identities enter undo/native save.
+mod contours;
 mod pdf;
 pub use pdf::sheet_pdf;
 
@@ -9,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use vectorcraft_doc::{Document, NodeId, Unit, cancel};
-use vectorcraft_geom::{PathData, Rect};
+use vectorcraft_geom::{PathData, PathEl, Point, Rect};
 
 const KEY: &str = "vividNest";
 pub const LIMIT: u32 = 1000;
@@ -75,6 +76,10 @@ pub struct SheetPanel {
 }
 
 impl Sheet {
+    pub fn uses_contours(&self) -> bool {
+        self.version == 3
+    }
+
     pub fn quantity(&self) -> u32 {
         self.stock.quantity.saturating_add(self.second_panel.map_or(0, |p| p.quantity))
     }
@@ -99,7 +104,7 @@ pub fn settings(doc: &Document) -> Result<Option<Sheet>> {
     let Some(value) = doc.extra.get(KEY) else { return Ok(None) };
     let sheet: Sheet =
         serde_json::from_value(value.clone()).map_err(|_| issue("Unrecognised nesting settings. Open the drawing in a compatible Vivid version."))?;
-    if !matches!((sheet.version, sheet.second_panel), (1, None) | (2, Some(_))) {
+    if !matches!((sheet.version, sheet.second_panel), (1, None) | (2, Some(_)) | (3, _)) {
         return Err(issue("Unsupported nesting settings version."));
     }
     sheet.validate()?;
@@ -149,7 +154,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
         None => {
             let c = cut::resolve(doc)?;
             Sheet {
-                version: 1,
+                version: 3,
                 source: c.source.id,
                 group: c.clip_group.ok_or_else(|| issue("Link a clipping boundary before nesting copies."))?,
                 artboard: c.board.id,
@@ -162,7 +167,14 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     for (k, v) in p.as_object().ok_or_else(|| issue("Supply sheet settings as an object."))? {
         if k == "secondPanel" {
             sheet.second_panel = update_second(doc, sheet.second_panel, v)?;
-            sheet.version = if sheet.second_panel.is_some() { 2 } else { 1 };
+            if !sheet.uses_contours() {
+                sheet.version = if sheet.second_panel.is_some() { 2 } else { 1 };
+            }
+        } else if k == "packing" {
+            if v.as_str() != Some("contour") {
+                return Err(issue("Choose contour packing for this sheet."));
+            }
+            sheet.version = 3;
         } else {
             stock[k] = v.clone();
         }
@@ -192,6 +204,7 @@ pub struct PanelArt {
     pub artwork: Arc<Document>,
     pub bounds: Rect,
     trim: PathData,
+    outline: PathData,
     pub group: NodeId,
     bleed_mm: f64,
     quantity: u32,
@@ -229,7 +242,11 @@ fn prepare(doc: &Document, panel: SheetPanel) -> Result<PanelArt> {
     if proof.uncovered.is_some() {
         return Err(issue("The panel artwork does not cover its bleed. Extend the artwork or reduce the bleed."));
     }
+    let Some(vectorcraft_doc::NodeKind::Path { path, .. }) = proof.document.node(contour.source.id).map(|n| &n.kind) else {
+        return Err(issue("The printable panel outline is missing."));
+    };
     Ok(PanelArt {
+        outline: path.clone(),
         artwork: bleed::isolated_panel(proof.document, panel.group)?,
         bounds: proof.bounds,
         trim: contour.path.clone(),
@@ -262,6 +279,11 @@ pub fn layout(doc: &Document) -> Result<Layout> {
         })?);
     }
     let source_bounds = panels[0].bounds;
+    if sheet.uses_contours() {
+        let copies = contour_copies(&panels, &sheet)?;
+        return Ok(Layout { panels, source_bounds, copies, sheet });
+    }
+    // Versions 1 and 2 reproduce the positions of previously saved and approved print sheets.
     let stock = sheet.stock;
     let pt = Unit::Millimeters.points();
     let margin = stock.margin_mm * pt;
@@ -297,6 +319,51 @@ pub fn layout(doc: &Document) -> Result<Layout> {
     Ok(Layout { panels, source_bounds, copies, sheet })
 }
 
+fn contour_copies(panels: &[PanelArt], sheet: &Sheet) -> Result<Vec<Placement>> {
+    let pt = Unit::Millimeters.points();
+    let margin = sheet.stock.margin_mm * pt;
+    let tolerance = 0.01 * pt;
+    let mut strip = contours::Strip::new(
+        sheet.stock.width_mm * pt - 2.0 * margin,
+        sheet.stock.height_mm * pt - 2.0 * margin,
+        sheet.stock.spacing_mm * pt,
+        tolerance,
+    );
+    let mut copies = Vec::new();
+    for (index, panel) in panels.iter().enumerate() {
+        let b = panel.bounds;
+        let mut edges = Vec::new();
+        let mut start = Point::ZERO;
+        let mut last = start;
+        let local = |p: Point| [p.x - b.x0, p.y - b.y0];
+        vectorcraft_geom::flatten(panel.outline.to_bezpath(), tolerance, |el| match el {
+            PathEl::MoveTo(p) => {
+                start = p;
+                last = p;
+            }
+            PathEl::LineTo(p) => {
+                edges.push((local(last), local(p)));
+                last = p;
+            }
+            PathEl::ClosePath => {
+                edges.push((local(last), local(start)));
+                last = start;
+            }
+            _ => {}
+        });
+        let Some(profile) = strip.profile(edges, b.width(), b.height()) else { continue };
+        for source_copy in 1..=panel.quantity {
+            cancel::check()?;
+            let Some((x, y)) = strip.place(&profile) else { break };
+            let copy = copies.len() as u32 + 1;
+            let bounds = Rect::new(margin + x, margin + y, margin + x + b.width(), margin + y + b.height());
+            copies.push(Placement { copy, panel: index, group: panel.group, source_copy, bounds });
+            cancel::progress(u64::from(copy), u64::from(sheet.quantity()), "Nested copies");
+        }
+    }
+    Ok(copies)
+}
+
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -304,7 +371,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Set nested sheet",
             [],
             None,
-            "{widthMm?,heightMm?,spacingMm?,marginMm?,quantity?,secondPanel?} adjust the sheet; secondPanel accepts group, artboard index, quantity, bleedMm and method, or null to remove",
+            "{widthMm?,heightMm?,spacingMm?,marginMm?,quantity?,secondPanel?,packing?: contour} nest using the printable outline; packing: contour also migrates a saved row layout; secondPanel accepts group, artboard index, quantity, bleedMm and method, or null to remove",
             has_doc,
             set
         ),

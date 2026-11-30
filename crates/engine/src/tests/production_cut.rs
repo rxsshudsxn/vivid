@@ -410,3 +410,26 @@ fn mixed_sheet_resolves_two_independent_masks_and_restores_the_single_sheet() {
     new.execute("nest.set", &json!({"secondPanel":null})).unwrap();
     assert_eq!(new.doc().unwrap().doc.extra["vividNest"], legacy);
 }
+
+#[test]
+fn linked_nested_sheet_fits_complementary_panel_contours_and_reopens() {
+    let (mut s, _, _, field) = clipped_drawing("M20 20H100L20 100Z");
+    s.execute("paint.setStroke", &json!({"ids":[field],"none":true})).unwrap();
+    s.execute("cut.linkClippingBoundary", &json!({})).unwrap();
+    s.execute("nest.set", &json!({"quantity":1,"widthMm":33,"heightMm":33,"marginMm":1,"spacingMm":1})).unwrap();
+    let art = s.execute("path.create", &json!({"d":"M5 5H150V110H5Z"})).unwrap()["id"].clone();
+    s.execute("paint.setStroke", &json!({"ids":[art],"none":true})).unwrap();
+    let mask = s.execute("path.create", &json!({"d":"M100 20V100H20Z"})).unwrap()["id"].clone();
+    let group = s.execute("object.clippingMask.make", &json!({"ids":[art,mask]})).unwrap()["id"].clone();
+    s.execute("nest.set", &json!({"secondPanel":{"group":group}})).unwrap();
+    let report = s.execute("nest.inspect", &json!({})).unwrap();
+    assert_eq!(report["unplaced"], 0);
+    let a = &report["placements"][0]["bounds"];
+    let b = &report["placements"][1]["bounds"];
+    assert!(b["x0"].as_f64().unwrap() < a["x1"].as_f64().unwrap());
+    assert!(b["y0"].as_f64().unwrap() < a["y1"].as_f64().unwrap());
+    let saved = vectorcraft_format::save_file(&s.doc().unwrap().doc);
+    let mut reopened = Session::new();
+    reopened.add_document(vectorcraft_format::load(&saved).unwrap(), None);
+    assert_eq!(reopened.execute("nest.inspect", &json!({})).unwrap(), report);
+}

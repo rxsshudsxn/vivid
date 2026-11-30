@@ -98,6 +98,9 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     match nest::settings(&st.doc) {
         Ok(Some(sheet)) => {
             Text::new(tl!("Nested sheet")).show(ui);
+            if !sheet.uses_contours() && Button::new(tl!("Nest by shape")).show(ui).clicked() {
+                run(app, "nest.set", json!({"packing":"contour"}));
+            }
             let s = sheet.stock;
             for (key, label, value, max) in [
                 ("widthMm", tl!("Sheet width"), s.width_mm, 100000.),
