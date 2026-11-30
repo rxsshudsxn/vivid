@@ -156,3 +156,22 @@ The packaged macOS build from the native vector continuation checkpoint was used
 | Delivery | One full-size PDF/X-4 page with the approved panel's embedded generic CMYK output intent. Stock, trim and bleed boxes match A1. Cutter-specific registration marks and physical press settings remain with the shop. |
 
 The private sheet, actual Output capture and accessibility tree, desktop Save dialog evidence, combined PDF, plate thumbnail and independent verifier are under `local-evidence/m8/kawasaki-a1/`. Run the private `verify.py` with the same dependencies as the single-panel audit. The trial reused the existing release. The verification covered this document and its exports. Physical registration and colour on the chosen stock await the shop proof.
+
+### A1 source edit, refusal and recovery
+
+The packaged M8 desktop opened a private copy of the approved four-copy A1 drawing. Two native actions in an isolated review profile exercised ordinary anchor edits in Design. Each edit formed one Undo step. All successful sheet exports used **Export sheet PDF…** and the macOS Save dialog.
+
+| Check | Result |
+| --- | --- |
+| Edit one stripe | Moving two anchors of green path 3565 by −8 pt on each axis widened the stripe. All four Output previews gained green pixels. The artwork tree comparison found only that stripe changed. |
+| Verify the edit in print | The A1 page, four placements, rounded bleed clips, CMYK profile and all four cut curves matched the approved sheet. Each copy had exactly two changed fill paths, the stripe in its face and in its bleed treatment. At 180 dpi each copy had 40,918–40,922 changed process pixels inside trim and 2,836–2,847 in the exterior band. The counts exclude the two-pixel boundary zone. The separated CutContour was pixel-identical. |
+| Break the backing match | Moving one anchor of mask 3589 by 4 pt broke the match to its solid background. Output identified the required matching backmost path and cleared the four-copy preview. Selecting a new PDF destination produced the same error and left that destination empty. |
+| Undo and reopen | Undoing the mask edit restored the valid widened-stripe layout. Undoing the stripe edit restored the original artwork tree, cut link and nest settings. The saved native copy reopened in a fresh Vivid process with four linked copies. A new desktop export matched the approved PDF in page drawing operations. Full-sheet comparisons at 180 dpi found zero differing pixels on cyan, magenta, yellow, black or CutContour. |
+
+Private evidence under `local-evidence/m8/kawasaki-linked-edit/` includes the native edit states, Output screenshots and accessibility trees, the edited and restored PDFs, and independent `audit.py` and `check_screen.py` checks. The original approved shop proof remains available. This document-only checkpoint exercised the existing release. Physical colour and registration are deferred to the shop.
+
+### Proposed two-panel trial
+
+Start with two distinct clipping groups in one document. Persist each group's mask, bleed method, distance and requested quantity. Keep the single-panel A1 file as a legacy compatibility test. Place both panel types upright on one sheet with shared stock, spacing and margin settings. The trial can use two copies of the first panel and one of the second to expose incorrect quantities or source reuse.
+
+Acceptance would require editing either source independently, updating only its copies, preserving both links across Undo and native reopen, and reporting which panel prevents export when coverage or stock is insufficient. The one-page desktop and automation PDFs should contain three closed cuts on the same named separation, with each cut and print shape checked against its own source at the measured position. This is a proposed scope for approval.
