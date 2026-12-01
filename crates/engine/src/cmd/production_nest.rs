@@ -388,13 +388,57 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             has_doc,
             prepared::set
         ),
+        cmd!(
+            "cut.preparePieces",
+            "Prepare selected pieces",
+            [],
+            None,
+            "{groups?:[id]} use clipped groups with approved spot cut paths on the source artboard",
+            has_doc,
+            prepared::prepare_selection
+        ),
+        cmd!(
+            "cut.setPieces",
+            "Apply cut to pieces",
+            [],
+            None,
+            "{groups:[id],enabled,holes,offsetMm,ink} configure prepared cut contours",
+            has_doc,
+            prepared::tools::set_cut
+        ),
+        cmd!(
+            "bleed.setPieces",
+            "Apply bleed to pieces",
+            [],
+            None,
+            "{groups:[id],method,mm,color} set prepared piece bleed",
+            has_doc,
+            prepared::tools::set_bleed
+        ),
+        cmd!(
+            "nest.repack",
+            "Re-nest pieces",
+            [],
+            None,
+            "{groups:[id],widthMm,marginMm,gapMm,quarterTurns,copies} nest by printable contours on roll stock",
+            has_doc,
+            prepared::tools::repack
+        ),
         cmd!(query "nest.inspect","Inspect nested sheet",[],None,"{} get sheet settings, per-copy envelopes in points and unplaced count",has_doc,|s,_| {let doc=&s.doc()?.doc; if prepared::present(doc){prepared::inspect(doc)}else{Ok(layout(doc)?.report())}}),
         cmd!(query "nest.export","Export sheet PDF",[],None,"{path:PDF filename} export the complete nested sheet with printed bleed and the CutContour spot ink",has_doc,pdf::export),
         cmd!("nest.remove", "Remove nested sheet", [], None, "{} remove the stock settings and linked repeats", has_doc, |s, _| {
             if prepared::present(&s.doc()?.doc) || settings(&s.doc()?.doc)?.is_some() {
                 s.edit("Remove nested sheet", |doc, _| {
                     doc.extra.remove(KEY);
-                    doc.extra.remove(prepared::KEY);
+                    if prepared::present(doc) {
+                        let mut r = prepared::recipe(doc)?;
+                        if r.version == 2 {
+                            r.roll = None;
+                            doc.extra.insert(prepared::KEY.into(), json!(r));
+                        } else {
+                            doc.extra.remove(prepared::KEY);
+                        }
+                    }
                     Ok(())
                 })?;
             }

@@ -1076,6 +1076,9 @@ fn run_ui_part10(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result
             crate::dialogs::open_export_as(app, s("format").as_deref(), p);
             Ok(Value::Null)
         }
+        "cut.setPieces" => crate::output_tabs::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Cut, p),
+        "bleed.setPieces" => crate::output_tabs::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Bleed, p),
+        "nest.repack" => crate::output_tabs::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Nest, p),
         "nest.inspect" => crate::production_nest::inspect(app),
         "bleed.inspect" => crate::production_bleed::inspect(app),
         "cut.export" => crate::production_cut::export(app, s("path"), crate::production_cut::Export::Cut),

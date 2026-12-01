@@ -244,6 +244,10 @@ fn unlink(s: &mut Session, _: &Value) -> Result<Value> {
 
 fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
     let doc = &s.doc()?.doc;
+    use super::production_nest::prepared;
+    if prepared::present(doc) {
+        return prepared::piece_settings(doc, prepared::Stage::Cut);
+    }
     if !linked(doc) {
         return Ok(json!({"linked":false}));
     }
@@ -310,7 +314,9 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     check_destination(path, st)?;
     let bytes = plate(&st.doc)?;
     super::fileio::write_file(path, &bytes)?;
-    Ok(json!({"path":path,"ink":INK,"bytes":bytes.len()}))
+    let mut report = json!({"path":path,"bytes":bytes.len()});
+    super::production_nest::prepared::export_inks(&st.doc, false, &mut report)?;
+    Ok(report)
 }
 
 pub(super) fn specs() -> Vec<CommandSpec> {

@@ -85,5 +85,7 @@ pub(super) fn export(s: &mut Session, args: &Value) -> Result<Value> {
     cut::check_destination(path, st)?;
     let bytes = sheet_pdf(&st.doc)?;
     crate::cmd::fileio::write_file(path, &bytes)?;
-    Ok(json!({"path":path,"bytes":bytes.len(),"ink":cut::INK}))
+    let mut report = json!({"path":path,"bytes":bytes.len()});
+    super::prepared::export_inks(&st.doc, true, &mut report)?;
+    Ok(report)
 }

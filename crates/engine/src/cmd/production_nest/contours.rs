@@ -8,6 +8,7 @@ pub struct Profile {
     height: f64,
 }
 
+#[derive(Clone)]
 pub struct Strip {
     width: f64,
     height: f64,

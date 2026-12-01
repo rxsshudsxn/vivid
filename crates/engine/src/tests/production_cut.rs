@@ -476,3 +476,79 @@ fn prepared_output_places_live_groups_only_in_nest_and_preserves_design_on_undo(
     s.execute("edit.undo", &json!({})).unwrap();
     assert!(!prepared::present(&s.doc().unwrap().doc));
 }
+
+fn print_piece() -> (Session, Value, vectorcraft_doc::NodeId) {
+    use vectorcraft_doc::{Node, NodeId};
+    use vectorcraft_geom::{Rect, shapes};
+    let (mut s, group, _, _) = clipped_drawing("M2 2H170V100H2Z");
+    let gid = NodeId(group.as_u64().unwrap());
+    let hole = s
+        .edit("Prepare cut paths", |doc, _| {
+            let (ink, stroke) = production_cut::cut_ink();
+            doc.swatches.push(ink);
+            let mut ids = Vec::new();
+            for rect in [Rect::new(20., 20., 120., 65.), Rect::new(45., 35., 59., 50.)] {
+                let id = doc.alloc_id();
+                ids.push(id);
+                doc.insert(Some(gid), usize::MAX, Node::path(id, shapes::rectangle(rect), stroke.clone()))?;
+            }
+            Ok(ids[1])
+        })
+        .unwrap();
+    s.execute("cut.preparePieces", &json!({"groups":[group]})).unwrap();
+    (s, group, hole)
+}
+
+#[test]
+fn piece_tools_keep_design_and_holes_and_reject_a_roll_that_cannot_fit() {
+    use crate::cmd::production_nest::prepared::{self, Stage};
+    let (mut s, group, hole) = print_piece();
+    let initial = s.doc().unwrap().doc.clone();
+    s.execute("cut.setPieces", &json!({"groups":[group],"enabled":true,"holes":false,"ink":"Blade","offsetMm":0.3})).unwrap();
+    let cut = prepared::drawing(&s.doc().unwrap().doc, Stage::Cut).unwrap();
+    assert!(cut.node(hole).is_none());
+    assert!(cut.swatches.iter().any(|s| s.name == "Blade" && s.spot));
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"solid","mm":2,"color":"#00ffff"})).unwrap();
+    let mut stock = json!({"groups":[group],"widthMm":26,"marginMm":1,"gapMm":1,"copies":2,"quarterTurns":false});
+    let before = s.doc().unwrap().doc.clone();
+    assert!(s.execute("nest.repack", &stock).is_err());
+    assert!(Arc::ptr_eq(&before, &s.doc().unwrap().doc));
+    stock["quarterTurns"] = true.into();
+    s.execute("nest.repack", &stock).unwrap();
+    let small = s.execute("nest.inspect", &json!({})).unwrap();
+    assert_eq!(small["placed"], 2);
+    assert!(small["placements"].as_array().unwrap().iter().all(|p| p["degrees"].as_u64().unwrap() % 180 == 90));
+    stock["gapMm"] = 9.into();
+    s.execute("nest.repack", &stock).unwrap();
+    let large = s.execute("nest.inspect", &json!({})).unwrap();
+    assert!(large["heightMm"].as_f64().unwrap() > small["heightMm"].as_f64().unwrap());
+    let doc = &s.doc().unwrap().doc;
+    assert_eq!(doc.layers, initial.layers);
+    assert_eq!(doc.artboards, initial.artboards);
+    let saved = vectorcraft_format::load(&vectorcraft_format::save_file(doc)).unwrap();
+    assert_eq!(prepared::inspect(&saved).unwrap(), large);
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.execute("nest.inspect", &json!({})).unwrap(), small);
+}
+#[test]
+fn mirrored_bleed_stays_outside_the_printed_face_and_stale_settings_are_rejected() {
+    use crate::cmd::production_nest::prepared::{self, Stage, tools};
+    let (mut s, group, _) = print_piece();
+    let snapshots = s.doc().unwrap().doc.clone();
+    let args = json!({"groups":[group],"method":"mirror","mm":2,"color":"#ffffff"});
+    let planned = tools::plan(&snapshots, &args, Stage::Bleed).unwrap();
+    s.execute("bleed.setPieces", &args).unwrap();
+    assert!(planned.commit(&mut s).is_err());
+    let proof = prepared::drawing(&s.doc().unwrap().doc, Stage::Bleed).unwrap();
+    assert!(!proof.symbols.is_empty());
+    let mut render = vectorcraft_render::Renderer::new();
+    let interior = vectorcraft_geom::Rect::new(25., 25., 116., 60.);
+    assert_eq!(
+        render.render_region(&proof, interior, 1., false).pixels,
+        render.render_region(&prepared::drawing(&snapshots, Stage::Bleed).unwrap(), interior, 1., false).pixels
+    );
+    assert!(prepared::pdf(&s.doc().unwrap().doc, Stage::Bleed).unwrap().starts_with(b"%PDF"));
+    let before = s.doc().unwrap().doc.clone();
+    assert!(s.execute("bleed.setPieces", &json!({"groups":[group],"method":"auto","mm":10,"color":"#000000"})).is_err());
+    assert!(Arc::ptr_eq(&s.doc().unwrap().doc, &before));
+}

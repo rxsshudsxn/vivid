@@ -61,10 +61,18 @@ fn job(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
     job
 }
 
-pub(crate) fn inspect(app: &VectorcraftApp) -> Result<Value, String> {
+pub(crate) fn inspect(app: &mut VectorcraftApp) -> Result<Value, String> {
     let doc = &app.session.active().ok_or("No open drawing.")?.doc;
     if nest::prepared::present(doc) {
-        return nest::prepared::inspect(doc).map_err(|e| e.to_string());
+        let source = doc.clone();
+        return crate::background::run(
+            app,
+            true,
+            tl!("Inspecting sheet").into(),
+            None,
+            move |_| nest::prepared::inspect(&source).map_err(|e| e.to_string()),
+            |_, result| result,
+        );
     }
     nest::settings(doc).map_err(|e| e.to_string())?.ok_or("Create a nested sheet first.")?;
     let job = job(app, app.ui_ctx.as_ref().ok_or("The desktop preview is not ready.")?, doc);
@@ -270,7 +278,7 @@ mod tests {
         assert!(first.result.get().unwrap().is_err());
         assert!(current.result.get().is_none());
         assert!(workers.run_next());
-        let visible = inspect(&app).unwrap();
+        let visible = inspect(&mut app).unwrap();
         assert_eq!(visible, app.session.execute("nest.inspect", &json!({})).unwrap());
         assert!(visible["unplaced"].as_u64().unwrap() > 0);
     }

@@ -1,5 +1,6 @@
 //! Output placements for already prepared, clipped print-and-cut groups.
 //! Only identities and stock positions are saved. Artwork stays on its Design artboard.
+pub mod tools;
 use super::{LIMIT, Result, Session, cut, issue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,7 +19,7 @@ pub enum Stage {
     Nest,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Recipe {
     pub version: u32,
@@ -26,14 +27,20 @@ pub struct Recipe {
     pub width_mm: f64,
     pub height_mm: f64,
     pub pieces: Vec<Piece>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub roll: Option<tools::Roll>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Piece {
     pub group: NodeId,
     pub frame: NodeId,
     pub cuts: Vec<NodeId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cut: Option<tools::Cut>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bleed: Option<tools::Bleed>,
     /// Stock position of the upper-left corner of the group's clipping frame, in points.
     pub at: [f64; 2],
 }
@@ -44,13 +51,15 @@ pub fn present(doc: &Document) -> bool {
 
 fn parse(value: &Value) -> Result<Recipe> {
     let r: Recipe = serde_json::from_value(value.clone()).map_err(|_| issue("Invalid saved Output placements."))?;
-    if r.version != 1
+    if !matches!(r.version, 1 | 2)
+        || (r.version == 1 && (r.roll.is_some() || r.pieces.iter().any(|p| p.cut.is_some() || p.bleed.is_some())))
         || r.pieces.is_empty()
         || r.pieces.len() > LIMIT as usize
         || [r.width_mm, r.height_mm].into_iter().any(|v| !(0.001..=100000.).contains(&v))
     {
         return Err(issue("Unsupported Output layout version, stock size or piece count."));
     }
+    tools::validate_settings(&r)?;
     Ok(r)
 }
 
@@ -122,7 +131,7 @@ fn validate(doc: &Document, r: &Recipe) -> Result<NodeId> {
         }
         let frame = bounds(doc, p)?;
         let placed = Rect::new(p.at[0], p.at[1], p.at[0] + frame.width(), p.at[1] + frame.height());
-        if !stock(r).inflate(1e-6, 1e-6).contains_rect(placed) {
+        if r.version == 1 && !stock(r).inflate(1e-6, 1e-6).contains_rect(placed) {
             return Err(issue("A piece frame extends beyond the stock."));
         }
     }
@@ -149,6 +158,12 @@ pub(super) fn set(s: &mut Session, args: &Value) -> Result<Value> {
 pub fn inspect(doc: &Document) -> Result<Value> {
     let r = recipe(doc)?;
     validate(doc, &r)?;
+    if let Some(roll) = &r.roll {
+        return tools::layout(doc,&r,roll).map(|l|json!({"units":"pt","placed":l.copies.len(),"unplaced":0,"widthMm":roll.width_mm,"heightMm":l.height_mm,"placements":l.copies,"settings":r}));
+    }
+    if r.version == 2 {
+        return Ok(json!({"units":"pt","placed":0,"unplaced":r.pieces.len(),"settings":r}));
+    }
     Ok(json!({"units":"pt","placed":r.pieces.len(),"unplaced":0,"settings":r}))
 }
 
@@ -160,6 +175,9 @@ pub fn drawing(doc: &Document, stage: Stage) -> Result<Document> {
     if stage == Stage::Nest {
         out.artboards[0].rect = stock(&r);
         out.artboards[0].color = None;
+    }
+    if r.version == 2 {
+        return tools::drawing(doc, out, &r, layer, stage);
     }
     let mut pieces = Vec::with_capacity(r.pieces.len());
     for p in &r.pieces {
@@ -199,4 +217,98 @@ pub fn pdf(doc: &Document, stage: Stage) -> Result<Vec<u8>> {
     }
     cancel::check()?;
     Ok(report.bytes)
+}
+
+/// Register selected native piece groups on their source artboard. Their existing cut ink
+/// identifies candidate paths, but the containing perimeter must be unambiguous.
+pub(super) fn prepare_selection(s: &mut Session, args: &Value) -> Result<Value> {
+    let st = s.doc()?;
+    let doc = &st.doc;
+    if present(doc) || super::settings(doc)?.is_some() {
+        return Err(issue("This drawing already has Output settings."));
+    }
+    let ids: Vec<NodeId> = match args.get("groups") {
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| issue("Invalid piece selection."))?,
+        None => st.selection.objects.clone(),
+    };
+    let mut pieces = Vec::new();
+    let board = st
+        .active_artboard
+        .and_then(|id| doc.artboards.iter().find(|b| b.id == id))
+        .or_else(|| doc.artboards.first())
+        .ok_or_else(|| issue("Choose a source artboard."))?;
+    for group in ids {
+        let children = doc
+            .node(group)
+            .filter(|n| n.clips())
+            .and_then(|n| n.children())
+            .ok_or_else(|| issue("Select clipped piece groups containing the artwork and its named cut paths."))?;
+        let frame = children.first().ok_or_else(|| issue("The selected group has no frame."))?.id;
+        let mut cuts: Vec<_> = children
+            .iter()
+            .skip(1)
+            .filter_map(|n| {
+                let stroke = n.appearance.stroke()?;
+                if !matches!(&stroke.paint,Paint::Solid{swatch:Some(name),..} if name==cut::INK) {
+                    return None;
+                }
+                Some((n.id, n.path_data()?.bounds()?))
+            })
+            .collect();
+        let Some(outer) = cuts.iter().position(|(_, b)| cuts.iter().all(|(_, c)| b.contains_rect(*c))) else {
+            return Err(issue("The selected piece needs one outer CutContour path enclosing its holes."));
+        };
+        if cuts.iter().filter(|(_, b)| *b == cuts[outer].1).count() != 1 {
+            return Err(issue("The selected piece has ambiguous outer cut paths."));
+        }
+        cuts.swap(0, outer);
+        if !board.rect.contains_rect(cuts[0].1) {
+            return Err(issue("Select pieces inside the active artboard."));
+        }
+        pieces.push(Piece { group, frame, cuts: cuts.into_iter().map(|(id, _)| id).collect(), at: [0., 0.], cut: None, bleed: None });
+    }
+    let r = Recipe { version: 2, artboard: board.id, width_mm: 1230., height_mm: 1000., pieces, roll: None };
+    let r = parse(&json!(r))?;
+    validate(doc, &r)?;
+    s.edit("Prepare selected pieces", |doc, _| {
+        doc.extra.insert(KEY.into(), json!(r));
+        Ok(())
+    })?;
+    Ok(json!({"pieces":r.pieces.len()}))
+}
+
+/// Report the spot plates actually requested by the exported piece selection.
+pub fn export_inks(doc: &Document, nested: bool, report: &mut Value) -> Result<()> {
+    let mut inks = BTreeSet::new();
+    if present(doc) {
+        let r = recipe(doc)?;
+        for p in &r.pieces {
+            if nested && r.roll.as_ref().is_some_and(|v| !v.groups.contains(&p.group)) {
+                continue;
+            }
+            if p.cut.as_ref().is_none_or(|c| c.enabled) {
+                inks.insert(p.cut.as_ref().map_or(cut::INK, |c| c.ink.as_str()).to_owned());
+            }
+        }
+    } else {
+        inks.insert(cut::INK.to_owned());
+    }
+    if inks.len() == 1 {
+        report["ink"] = json!(inks.first());
+    }
+    report["inks"] = json!(inks);
+    Ok(())
+}
+
+pub fn piece_settings(doc: &Document, stage: Stage) -> Result<Value> {
+    let r = recipe(doc)?;
+    let rows = r
+        .pieces
+        .iter()
+        .map(|p| match stage {
+            Stage::Cut => json!({"group":p.group,"paths":p.cuts,"settings":p.cut.clone().unwrap_or_default()}),
+            _ => json!({"group":p.group,"prepared":p.bleed.is_none(),"settings":p.bleed}),
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({"pieces":rows,"artboard":r.artboard}))
 }

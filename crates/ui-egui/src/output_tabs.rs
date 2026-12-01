@@ -1,8 +1,9 @@
 //! Output views share the open document. A prepared kit is projected onto stock only in Nest.
+mod piece_controls;
 use crate::VectorcraftApp;
 use craft::ui::buttons::Button;
 use craft::ui::choice::Segmented;
-use craft::ui::contract::{Bind, Entry, Show as _};
+use craft::ui::contract::{Bind, Entry, Props as _, Show as _};
 use craft::ui::display::Text;
 use egui::{Context, Ui};
 use serde_json::json;
@@ -26,20 +27,24 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     if prepared::present(&doc) {
         match prepared::recipe(&doc) {
             Ok(r) => {
+                piece_controls::show(app, ui, &doc, &r);
                 let (label, cmd) = match app.ui.output_stage {
                     Stage::Cut => (tl!("Export cut plate…"), "cut.export"),
                     Stage::Bleed => (tl!("Export bleed PDF…"), "bleed.export"),
                     Stage::Nest => {
-                        Text::new(format!("{} × {} mm · {} {}", r.width_mm, r.height_mm, r.pieces.len(), tl!("pieces"))).show(ui);
+                        if r.version == 1 {
+                            Text::new(format!("{} × {} mm", r.width_mm, r.height_mm)).show(ui);
+                        }
                         (tl!("Export sheet PDF…"), "nest.export")
                     }
                 };
-                if Button::new(label).show(ui).clicked()
+                if Button::new(label).enabled(app.ui.output_stage != Stage::Nest || r.version == 1 || r.roll.is_some()).show(ui).clicked()
                     && let Err(e) = app.run(cmd, json!({}))
                 {
                     app.status(e);
                 }
                 if app.ui.output_stage == Stage::Nest
+                    && (r.version == 1 || r.roll.is_some())
                     && Button::new(tl!("Remove sheet")).show(ui).clicked()
                     && let Err(e) = app.run("nest.remove", json!({}))
                 {
@@ -51,6 +56,16 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
             }
         }
         return;
+    }
+    if app.ui.output_stage == Stage::Cut
+        && app
+            .session
+            .active()
+            .is_some_and(|s| !s.selection.objects.is_empty() && s.selection.objects.iter().all(|id| doc.node(*id).is_some_and(|n| n.clips())))
+        && Button::new(tl!("Prepare selected pieces")).show(ui).clicked()
+        && let Err(e) = app.run("cut.preparePieces", json!({}))
+    {
+        app.status(e);
     }
     let linked = vectorcraft_engine::cmd::production_cut::clipping_link(&doc).unwrap_or(false);
     match app.ui.output_stage {
@@ -65,12 +80,18 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     }
 }
 
+struct Proof {
+    texture: egui::TextureHandle,
+    bounds: vectorcraft_geom::Rect,
+    recipe: prepared::Recipe,
+    hits: Vec<(vectorcraft_doc::NodeId, vectorcraft_geom::BezPath)>,
+}
 #[derive(Clone)]
 struct Job {
     source: Weak<Document>,
     stage: Stage,
     token: cancel::CancelToken,
-    result: Arc<OnceLock<Result<egui::TextureHandle, String>>>,
+    result: Arc<OnceLock<Result<Proof, String>>>,
 }
 fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, stage: Stage) -> Job {
     let key = egui::Id::unique("prepared-output-preview");
@@ -103,7 +124,14 @@ fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, stage: Stag
                     }
                     let image = vectorcraft_render::Renderer::new().render_region(&proof, b, 2048. / b.width().max(b.height()), true);
                     cancel::check().map_err(|e| e.to_string())?;
-                    Ok(ctx.load_texture("Output proof", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR))
+                    let recipe = prepared::recipe(&source).map_err(|e| e.to_string())?;
+                    let hits = prepared::tools::silhouettes(&source, &recipe, stage).map_err(|e| e.to_string())?;
+                    Ok(Proof {
+                        texture: ctx.load_texture("Output proof", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR),
+                        bounds: b,
+                        recipe,
+                        hits,
+                    })
                 })
             })
             .unwrap_or_else(|_| Err("Could not render the Output proof.".into()));
@@ -131,7 +159,20 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
         return true;
     };
     match result {
-        Ok(texture) => {
+        Ok(proof) => {
+            use vectorcraft_geom::{Point, Shape};
+            let texture = &proof.texture;
+            if stage == Stage::Nest {
+                let pt = vectorcraft_doc::Unit::Millimeters.points();
+                Text::new(format!(
+                    "{:.0} × {:.0} mm · {} {}",
+                    proof.bounds.width() / pt,
+                    proof.bounds.height() / pt,
+                    proof.hits.len(),
+                    tl!("placed")
+                ))
+                .show(ui);
+            }
             let area = ui.available_rect_before_wrap().shrink(8.);
             if area.is_positive() {
                 let size = texture.size_vec2();
@@ -142,7 +183,40 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
                     Stage::Bleed => tl!("Artwork with bleed"),
                     Stage::Nest => tl!("Nested sheet"),
                 };
-                ui.put(rect, egui::Image::new(texture).fit_to_exact_size(rect.size()).alt_text(label));
+                let response = ui.put(rect, egui::Image::new(texture).fit_to_exact_size(rect.size()).alt_text(label).sense(egui::Sense::click()));
+                let b = proof.bounds;
+                let pick = response.interact_pointer_pos().filter(|_| response.clicked()).map(|pos| {
+                    let pt = Point::new(
+                        b.x0 + f64::from((pos.x - rect.left()) / rect.width()) * b.width(),
+                        b.y0 + f64::from((pos.y - rect.top()) / rect.height()) * b.height(),
+                    );
+                    (
+                        proof.hits.iter().rev().find(|(_, path)| path.contains(pt)).map(|(id, _)| *id),
+                        ui.input(|i| i.modifiers.shift || i.modifiers.command),
+                    )
+                });
+                let selected = piece_controls::canvas_selection(app, ui, &st.doc, &proof.recipe, pick);
+                if selected.len() < proof.recipe.pieces.len() {
+                    let screen = |p: Point| {
+                        egui::pos2(
+                            rect.left() + ((p.x - b.x0) / b.width()) as f32 * rect.width(),
+                            rect.top() + ((p.y - b.y0) / b.height()) as f32 * rect.height(),
+                        )
+                    };
+                    for (_, curve) in proof.hits.iter().filter(|(id, _)| selected.contains(id)) {
+                        let mut line = Vec::new();
+                        vectorcraft_geom::flatten(curve.clone(), b.width() / 2000., |e| match e {
+                            vectorcraft_geom::PathEl::MoveTo(p) | vectorcraft_geom::PathEl::LineTo(p) => line.push(screen(p)),
+                            vectorcraft_geom::PathEl::ClosePath => {
+                                if let Some(&p) = line.first() {
+                                    line.push(p)
+                                }
+                            }
+                            _ => {}
+                        });
+                        ui.painter().add(egui::Shape::line(line, ui.visuals().selection.stroke));
+                    }
+                }
             }
         }
         Err(e) => {
@@ -153,4 +227,38 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
         }
     }
     true
+}
+
+pub(crate) fn change(app: &mut VectorcraftApp, stage: Stage, args: &serde_json::Value) -> Result<serde_json::Value, String> {
+    use crate::background;
+    use vectorcraft_engine::cmd::fileio::progress::{self, Progress};
+    let st = app.session.active().ok_or("No open drawing.")?;
+    let uid = st.uid;
+    let doc = st.doc.clone();
+    let args = args.clone();
+    let done = Arc::new(OnceLock::new());
+    let result = done.clone();
+    let progress = Progress::new();
+    let reporting = progress.clone();
+    let work = move |_: background::Writer| {
+        progress::scope(&reporting, || {
+            let checked = prepared::tools::plan(&doc, &args, stage).map_err(|e| e.to_string())?;
+            let _ = done.set(checked);
+            Ok(serde_json::Value::Null)
+        })
+    };
+    background::run_with_progress(app, true, tl!("Preparing Output").into(), Some(uid), Some(progress), work, move |app, r| {
+        let applied = r.and_then(|_| {
+            if app.session.active().map(|s| s.uid) != Some(uid) {
+                return Err(tl!("Return to the original drawing and apply the settings again.").into());
+            }
+            result.get().ok_or("Missing Output calculation.")?.commit(&mut app.session).map_err(|e| e.to_string())
+        });
+        match &applied {
+            Ok(v) if v.get("placed").is_some() => app.status(format!("{} {} · {} × {} mm", v["placed"], tl!("placed"), v["widthMm"], v["heightMm"])),
+            Ok(_) => app.status(tl!("Output settings applied.")),
+            Err(e) => app.status(e.clone()),
+        }
+        applied
+    })
 }

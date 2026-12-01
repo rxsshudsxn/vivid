@@ -227,6 +227,10 @@ pub fn pdf(doc: &Document) -> Result<Vec<u8>> {
 
 fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
     let doc = &s.doc()?.doc;
+    use super::production_nest::prepared;
+    if prepared::present(doc) {
+        return prepared::piece_settings(doc, prepared::Stage::Bleed);
+    }
     let mm = cut::bleed_mm(doc)?;
     if mm == 0.0 {
         return Ok(json!({"mm":mm,"method":cut::bleed_method(doc)?,"enabled":false}));

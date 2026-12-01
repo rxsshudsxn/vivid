@@ -126,7 +126,8 @@ pub(crate) fn export(app: &mut VectorcraftApp, path: Option<String>, kind: Expor
             write(&path, &bytes)?;
             let mut result = json!({"path":path,"bytes":bytes.len()});
             if kind != Export::Bleed {
-                result["ink"] = json!(cut::INK);
+                vectorcraft_engine::cmd::production_nest::prepared::export_inks(&doc, kind == Export::Sheet, &mut result)
+                    .map_err(|e| e.to_string())?;
             }
             Ok(result)
         })

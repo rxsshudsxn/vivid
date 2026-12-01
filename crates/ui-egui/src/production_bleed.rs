@@ -62,6 +62,10 @@ pub(crate) fn canvas(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -
 /// Live inspection shares the preview task, including when the client is in Design.
 pub(crate) fn inspect(app: &VectorcraftApp) -> Result<serde_json::Value, String> {
     let doc = &app.session.active().ok_or("No open drawing.")?.doc;
+    use vectorcraft_engine::cmd::production_nest::prepared;
+    if prepared::present(doc) {
+        return prepared::piece_settings(doc, prepared::Stage::Bleed).map_err(|e| e.to_string());
+    }
     let mm = cut::bleed_mm(doc).map_err(|e| e.to_string())?;
     if mm == 0.0 {
         return Ok(json!({"mm":mm,"method":cut::bleed_method(doc).map_err(|e| e.to_string())?,"enabled":false}));
