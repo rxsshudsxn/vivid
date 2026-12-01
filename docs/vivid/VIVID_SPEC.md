@@ -16,7 +16,7 @@ Vivid is a general-purpose vector design application for people who both draw ar
 
 **Design** opens onto a light, canvas-first workspace. Paths, type, layers, artboards, appearances and the rest of VectorCraft’s professional editing tools stay accessible. Keep controls for the current task close to the canvas and let users reach less frequent commands through menus, search and keyboard navigation.
 
-**Output** is a workspace toggle in the same document. A user can place multiple instances of source artwork, give each its own placement and production settings, then return to editing the original. Source edits must reach the instances. Links and placements must survive save, reopen, undo, redo and recovery. An unresolved source must be identifiable before export.
+**Output** is a workspace toggle in the same document. A user can place multiple instances of source artwork, give each its own placement and production settings, then return to editing the original. Each piece’s native paths, anchors, fills, strokes and clipping masks must be directly editable in Design within the same document. Source edits must reach the instances. Links and placements must survive save, reopen, undo, redo and recovery. An unresolved source must be identifiable before export.
 
 | Operation | Intended result | Observable acceptance example |
 | --- | --- | --- |
