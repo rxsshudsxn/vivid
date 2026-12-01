@@ -637,6 +637,7 @@ fn show_overlays(app: &mut VectorcraftApp, ui: &mut Ui, pass: &ToolPass, view_in
     // Gap Options' Preview shows the gaps it finds.
     let mut extra = crate::dialogs::live_paint_gaps::overlays(app);
     if app.ui.workspaces.set.current == crate::workspaces::OUTPUT
+        && app.ui.output_stage == vectorcraft_engine::cmd::production_nest::prepared::Stage::Cut
         && let Some(contour) = crate::production_cut::overlay(app, ui.ctx())
     {
         extra.push(contour);

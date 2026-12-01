@@ -29,6 +29,8 @@ In the legacy row layout, a single-source sheet uses version 1 of `vividNest`. A
 
 New Output sheets use version 3 of `vividNest`. Preview, inspection and PDF export resolve placements from the outward bleed path, or the original cut path when bleed is zero. The packer projects each contour into vertical strips, expands its profile for clearance and uses the space beside sloping edges. The saved recipe keeps identities and stock settings. Versions 1 and 2 reproduce their previous row placements. **Nest by shape** on a legacy sheet runs `nest.set` with `{"packing":"contour"}` as an undoable migration.
 
+A qualified kit with existing native bleed art and spot cut paths can store a version 1 `vividOutputPlacements` recipe through `nest.setPlacements`. Each entry names the editable source group, clipping frame and cut path IDs, and a frame position in stock points. The source artboard owns all drawing objects. The preview worker renders a disposable projection of the current document for the selected Output tab. Cut isolates the named paths, Bleed omits them, and Nest translates the groups to the saved stock positions. The corresponding PDF commands use the same projections. These placements are fixed; geometry changes require clearance review before another shop run.
+
 Preserve supported VectorCraft and DrawCraft input, including resources and retained foreign data. A migration must be version-specific and testable. If an edit or save cannot faithfully represent artwork, identify the affected content and keep the original recoverable.
 
 ## Target command and job lifecycle

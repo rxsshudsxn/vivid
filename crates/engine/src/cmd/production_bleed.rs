@@ -205,6 +205,10 @@ pub(super) fn print_options(doc: &Document, title: &str) -> PdfOptions {
 }
 
 pub fn pdf(doc: &Document) -> Result<Vec<u8>> {
+    use crate::cmd::production_nest::prepared;
+    if prepared::present(doc) {
+        return prepared::pdf(doc, prepared::Stage::Bleed);
+    }
     let proof = prepare(doc)?;
     if proof.uncovered.is_some() {
         return Err(issue("The printed artwork does not cover the requested bleed. Extend the artwork or reduce the distance."));

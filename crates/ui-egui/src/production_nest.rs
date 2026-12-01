@@ -63,6 +63,9 @@ fn job(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
 
 pub(crate) fn inspect(app: &VectorcraftApp) -> Result<Value, String> {
     let doc = &app.session.active().ok_or("No open drawing.")?.doc;
+    if nest::prepared::present(doc) {
+        return nest::prepared::inspect(doc).map_err(|e| e.to_string());
+    }
     nest::settings(doc).map_err(|e| e.to_string())?.ok_or("Create a nested sheet first.")?;
     let job = job(app, app.ui_ctx.as_ref().ok_or("The desktop preview is not ready.")?, doc);
     match job.result.get() {

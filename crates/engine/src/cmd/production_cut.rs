@@ -257,6 +257,10 @@ fn inspect(s: &mut Session, _: &Value) -> Result<Value> {
 
 /// Encode one snapshot. The PDF holds one spot stroke on the source artboard.
 pub fn plate(doc: &Document) -> Result<Vec<u8>> {
+    use crate::cmd::production_nest::prepared;
+    if prepared::present(doc) {
+        return prepared::pdf(doc, prepared::Stage::Cut);
+    }
     cancel::check()?;
     let c = resolve(doc)?;
     let crossings = pathtools::crossings(&[c.path], true).ok_or_else(|| issue("Cut intersection check exceeded its budget."))?;
@@ -274,7 +278,7 @@ pub fn plate(doc: &Document) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub(super) fn cut_ink() -> (Swatch, Appearance) {
+pub(crate) fn cut_ink() -> (Swatch, Appearance) {
     let color = Color::cmyk(1.0, 0.0, 0.0, 0.0);
     let swatch = Swatch { name: INK.into(), paint: Paint::solid(color), global: true, spot: true };
     let stroke = Paint::Solid { color, swatch: Some(INK.into()), tint: 1.0 };

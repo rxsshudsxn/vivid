@@ -433,3 +433,46 @@ fn linked_nested_sheet_fits_complementary_panel_contours_and_reopens() {
     reopened.add_document(vectorcraft_format::load(&saved).unwrap(), None);
     assert_eq!(reopened.execute("nest.inspect", &json!({})).unwrap(), report);
 }
+
+#[test]
+fn prepared_output_places_live_groups_only_in_nest_and_preserves_design_on_undo() {
+    use crate::cmd::production_nest::prepared::{self, Stage};
+    let (mut s, group, frame, _) = clipped_drawing("M18 18H100V90H18Z");
+    let cut = s.execute("path.create", &json!({"d":"M22 22H96V86H22Z"})).unwrap()["id"].as_u64().unwrap();
+    use vectorcraft_doc::NodeId;
+    s.edit("Prepare spot cut", |doc, _| {
+        let (swatch, stroke) = crate::cmd::production_cut::cut_ink();
+        doc.swatches.push(swatch);
+        let n = doc.remove(NodeId(cut))?;
+        let mut n = (*n).clone();
+        *n.appearance = stroke;
+        doc.insert(Some(NodeId(group.as_u64().unwrap())), usize::MAX, n)?;
+        Ok(())
+    })
+    .unwrap();
+    let id = NodeId(cut);
+    let original = s.doc().unwrap().doc.clone();
+    let board = original.artboards[0].id;
+    s.execute(
+        "nest.setPlacements",
+        &json!({"version":1,"artboard":board,"widthMm":200,"heightMm":100,"pieces":[{"group":group,"frame":frame,"cuts":[cut],"at":[150,75]}]}),
+    )
+    .unwrap();
+    let doc = s.doc().unwrap().doc.clone();
+    assert_eq!(original.layers, doc.layers);
+    let cut_view = prepared::drawing(&doc, Stage::Cut).unwrap();
+    let bleed = prepared::drawing(&doc, Stage::Bleed).unwrap();
+    let nest = prepared::drawing(&doc, Stage::Nest).unwrap();
+    assert_eq!(cut_view.node(id), doc.node(id));
+    assert!(bleed.node(id).is_none());
+    assert_ne!(nest.node(id), doc.node(id));
+    assert_ne!(nest.artboards[0].rect, doc.artboards[0].rect);
+    let reopened = vectorcraft_format::load(&vectorcraft_format::save_file(&doc)).unwrap();
+    assert_eq!(prepared::drawing(&reopened, Stage::Nest).unwrap().layers, nest.layers);
+    s.execute("path.moveAnchor", &json!({"id":cut,"anchor":0,"x":25,"y":25})).unwrap();
+    assert_ne!(prepared::drawing(&s.doc().unwrap().doc, Stage::Nest).unwrap().node(id), nest.node(id));
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(prepared::drawing(&s.doc().unwrap().doc, Stage::Nest).unwrap().layers, nest.layers);
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(!prepared::present(&s.doc().unwrap().doc));
+}

@@ -432,6 +432,7 @@ pub struct UiState {
     pub strips_hidden_with: std::collections::BTreeMap<String, Vec<String>>,
     /// The saved workspaces, the current one and the changes made in each since it was saved.
     pub workspaces: crate::workspaces::Workspaces,
+    pub output_stage: vectorcraft_engine::cmd::production_nest::prepared::Stage,
     /// The panel fields of files from before the shared dock: read once to build
     /// [`Self::dock_workspace`] ([`crate::layout_migration::migrate_ui`]), never written.
     #[serde(flatten)]
@@ -1348,6 +1349,7 @@ impl Default for UiState {
             tools_last_used: Default::default(),
             strips_hidden_with: Default::default(),
             workspaces: Default::default(),
+            output_stage: Default::default(),
             legacy: LegacyDock::default(),
             open_panel: None,
             transient_panel: None,

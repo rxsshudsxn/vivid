@@ -8,6 +8,10 @@ use vectorcraft_doc::{Document, Node, NodeKind, Symbol, Unit, cancel};
 use vectorcraft_geom::Affine;
 
 pub fn sheet_pdf(doc: &Document) -> Result<Vec<u8>> {
+    use crate::cmd::production_nest::prepared;
+    if prepared::present(doc) {
+        return prepared::pdf(doc, prepared::Stage::Nest);
+    }
     let layout = layout(doc)?;
     let stock = layout.sheet.stock;
     if let Some((group, missing)) = layout.missing().first() {

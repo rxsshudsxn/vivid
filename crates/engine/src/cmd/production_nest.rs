@@ -2,6 +2,7 @@
 //! and one-based ordinal. Only stock settings and identities enter undo/native save.
 mod contours;
 mod pdf;
+pub mod prepared;
 pub use pdf::sheet_pdf;
 
 use super::{CommandSpec, Result, Session, cmd, has_doc, production_bleed as bleed, production_cut as cut};
@@ -148,6 +149,9 @@ fn update_second(doc: &Document, existing: Option<SheetPanel>, args: &Value) -> 
 
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
     let doc = &s.doc()?.doc;
+    if prepared::present(doc) {
+        return Err(issue("Remove the prepared sheet before creating a repeat sheet."));
+    }
     let existing = settings(doc)?;
     let mut sheet = match &existing {
         Some(sheet) => sheet.clone(),
@@ -375,12 +379,22 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             has_doc,
             set
         ),
-        cmd!(query "nest.inspect","Inspect nested sheet",[],None,"{} get sheet settings, per-copy envelopes in points and unplaced count",has_doc,|s,_| Ok(layout(&s.doc()?.doc)?.report())),
+        cmd!(
+            "nest.setPlacements",
+            "Set Output placements",
+            [],
+            None,
+            "{version:1,artboard,widthMm,heightMm,pieces:[{group,frame,cuts:[id],at:[xPt,yPt]}]} place prepared pieces in Output; keep the editable source artboard in Design",
+            has_doc,
+            prepared::set
+        ),
+        cmd!(query "nest.inspect","Inspect nested sheet",[],None,"{} get sheet settings, per-copy envelopes in points and unplaced count",has_doc,|s,_| {let doc=&s.doc()?.doc; if prepared::present(doc){prepared::inspect(doc)}else{Ok(layout(doc)?.report())}}),
         cmd!(query "nest.export","Export sheet PDF",[],None,"{path:PDF filename} export the complete nested sheet with printed bleed and the CutContour spot ink",has_doc,pdf::export),
         cmd!("nest.remove", "Remove nested sheet", [], None, "{} remove the stock settings and linked repeats", has_doc, |s, _| {
-            if settings(&s.doc()?.doc)?.is_some() {
+            if prepared::present(&s.doc()?.doc) || settings(&s.doc()?.doc)?.is_some() {
                 s.edit("Remove nested sheet", |doc, _| {
                     doc.extra.remove(KEY);
+                    doc.extra.remove(prepared::KEY);
                     Ok(())
                 })?;
             }
