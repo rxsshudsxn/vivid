@@ -320,6 +320,9 @@ fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
 /// Update only saved copies of the two original factory layouts. Keep rearranged panels intact.
 pub(crate) fn migrate_inspectors(ui: &mut UiState) {
     for (id, previous) in [
+        // A profile which specified Output without a dock inherited the full upstream editor.
+        // Switching away persisted that fallback as Output's last-used layout.
+        (OUTPUT, crate::panel_docking::default_workspace(&[])),
         (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, false)),
         (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["preflight", "separations"], None)], 310.0, false)),
         (DESIGN, crate::panel_docking::inspector_workspace(&[(&["properties", "layers"], None)], 240.0, true)),
@@ -803,6 +806,23 @@ mod tests {
 
     fn id_of(ui: &UiState, name: &str) -> String {
         find(ui, name).unwrap().id.clone()
+    }
+
+    #[test]
+    fn output_restores_its_production_inspector_from_missing_or_remembered_editor_dock() {
+        let prefs = json!({"workspaces":{"set":{"current":OUTPUT}}});
+        let mut ui = UiState::read_preferences(&serde_json::to_vec(&prefs).unwrap()).unwrap().ui.sanitized();
+        assert!(front(&ui, "preflight"));
+        assert!(!ui.dock_workspace.layout().contains(&"brushes".into()));
+        let expected = ui.dock_workspace.clone();
+        ui.workspaces.set.current = DESIGN.into();
+        ui.workspaces.remember(OUTPUT, mode_record(OUTPUT));
+        ui.workspaces.set.edited.insert(OUTPUT.into(), crate::panel_docking::default_workspace(&[]));
+        let mut app = app();
+        app.ui = ui.sanitized();
+        app.run("window.workspace", json!({"name":OUTPUT})).unwrap();
+        assert_eq!(app.ui.dock_workspace, expected);
+        assert!(front(&app.ui, "preflight"));
     }
 
     #[test]

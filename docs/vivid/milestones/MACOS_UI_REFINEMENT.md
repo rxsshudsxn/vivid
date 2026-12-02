@@ -83,3 +83,15 @@ All 13 frontend integration binaries ran, with 69 tests passing and two failing.
 Formatting, the frontend crate check, the brand check and asset attribution for all 444 files passed. The full workspace test suite and the platform release pipelines were outside this frontend comparison.
 
 The artwork used for visual verification is synthetic. The split views, outlined selection, preflight overflow and agent activity captures use throwaway drawing state. Activity tests send deterministic progress, stop and failure messages through the real authenticated desktop endpoint. The operator's agent settings, documents and default profile are outside the test roots.
+
+## Review correction · Output panel shortcuts
+
+The right-hand strip reported in review was the inherited editor panel dock. A profile that named Output but omitted the dock opened with the generic editor layout. A workspace switch could then remember that layout under Output. The existing production inspector already contains Cut, Bleed, Nest and Preflight, alongside Sheet and Separations.
+
+Restore the production layout when either the current Output dock or its remembered layout exactly matches the unmodified generic editor dock. Reuse the existing layout migration so manually arranged panel groups and named workspaces retain their settings. A synthetic profile reproduced the original column, including Brushes and Color Guide. Resetting Output in that isolated window demonstrated the intended layout through the native menu.
+
+The 15 workspace tests and 15 docking tests passed. They include a regression starting with a missing dock, restoring a remembered editor layout across a workspace switch, and preserving a customised Output inspector. Formatting and crate layering passed. All-target Clippy produced the same 56 warning texts and locations by file as the preceding milestone build.
+
+The full frontend library rerun passed 3,798 of 3,809 tests. Ten failures matched the preceding refinement build. The eleventh was the canvas worker interaction test, which failed again in isolation at the same assertion recorded in the M8 baseline. The logs are `target/ui-refinement/output-toolbar-full-tests.log`, `target/ui-refinement/output-toolbar-worker-retest.log` and `target/m8-sheet-ui-suite.log`.
+
+The rebuilt macOS bundle opened the production inspector both from a profile specifying only Output and after switching from Design with the old editor dock saved for Output. Sheet, Separations, Cut, Bleed, Nest and Preflight were present. The design-panel icon column was absent in both captures. [Output screenshot](../media/ui-refinement/output-panel-shortcuts.png) · [Accessibility tree](../media/ui-refinement/output-panel-shortcuts.txt)
