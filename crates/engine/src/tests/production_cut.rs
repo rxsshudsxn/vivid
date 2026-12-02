@@ -500,6 +500,34 @@ fn print_piece() -> (Session, Value, vectorcraft_doc::NodeId) {
 }
 
 #[test]
+fn output_combines_print_and_cut_in_place_until_a_sheet_is_created() {
+    use crate::cmd::production_nest::prepared::{self, Stage};
+    let (mut s, group, hole) = print_piece();
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"solid","mm":2,"color":"#00ffff"})).unwrap();
+    let source = s.doc().unwrap().doc.clone();
+    let recipe = prepared::recipe(&source).unwrap();
+    let proof = prepared::output_drawing(&source, &recipe).unwrap();
+    assert_eq!(proof.artboards, source.artboards);
+    assert!(proof.node(hole).is_some());
+    assert_ne!(proof.layers, prepared::drawing(&source, Stage::Cut).unwrap().layers);
+    assert!(prepared::drawing(&source, Stage::Nest).is_err());
+    assert_eq!(
+        prepared::tools::silhouettes(&source, &recipe, Stage::Nest).unwrap(),
+        prepared::tools::silhouettes(&source, &recipe, Stage::Bleed).unwrap()
+    );
+    s.execute("nest.repack", &json!({"groups":[group],"widthMm":150,"marginMm":3,"gapMm":4,"copies":2,"quarterTurns":false})).unwrap();
+    let nested = &s.doc().unwrap().doc;
+    let recipe = prepared::recipe(nested).unwrap();
+    let sheet = prepared::output_drawing(nested, &recipe).unwrap();
+    assert_eq!(sheet.layers, prepared::drawing(nested, Stage::Nest).unwrap().layers);
+    assert_eq!(prepared::tools::silhouettes(nested, &recipe, Stage::Nest).unwrap().len(), 2);
+    assert_ne!(sheet.artboards[0].rect, proof.artboards[0].rect);
+    s.execute("nest.remove", &json!({})).unwrap();
+    let restored = &s.doc().unwrap().doc;
+    assert_eq!(prepared::output_drawing(restored, &prepared::recipe(restored).unwrap()).unwrap().layers, proof.layers);
+}
+
+#[test]
 fn piece_tools_keep_design_and_holes_and_reject_a_roll_that_cannot_fit() {
     use crate::cmd::production_nest::prepared::{self, Stage};
     let (mut s, group, hole) = print_piece();

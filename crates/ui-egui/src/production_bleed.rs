@@ -51,9 +51,7 @@ fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Option<P
 }
 
 pub(crate) fn canvas(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Option<Arc<Document>> {
-    if app.ui.workspaces.set.current != crate::workspaces::OUTPUT
-        || app.ui.output_stage != vectorcraft_engine::cmd::production_nest::prepared::Stage::Bleed
-    {
+    if app.ui.workspaces.set.current != crate::workspaces::OUTPUT {
         return None;
     }
     Some(preview(app, ctx, doc)?.ok()?.document.clone())

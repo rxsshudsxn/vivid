@@ -345,7 +345,7 @@ pub fn silhouettes(doc: &Document, r: &Recipe, stage: Stage) -> Result<Vec<(Node
                 hits.push((p.group, outline.transformed(c.xf).to_bezpath()));
             }
         } else {
-            let xf = if stage == Stage::Nest {
+            let xf = if stage == Stage::Nest && r.has_sheet() {
                 let frame = super::bounds(doc, p)?;
                 Affine::translate((p.at[0] - frame.x0, p.at[1] - frame.y0))
             } else {
@@ -546,9 +546,6 @@ pub(super) fn drawing(doc: &Document, mut out: Document, r: &Recipe, layer: Node
     let planned = if stage == Stage::Nest { r.roll.as_ref().map(|roll| layout(doc, r, roll)).transpose()? } else { None };
     if let (Some(layout), Some(roll)) = (&planned, &r.roll) {
         out.artboards[0].rect = Rect::new(0., 0., roll.width_mm * mm(), layout.height_mm * mm());
-    }
-    if stage == Stage::Nest && r.roll.is_none() {
-        return Err(issue("Re-nest the pieces to check clearances after changing print settings."));
     }
     for p in &r.pieces {
         cancel::check()?;

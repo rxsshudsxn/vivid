@@ -1,24 +1,15 @@
-//! Output views share the open document. A prepared kit is projected onto stock only in Nest.
+//! One production canvas and independent tool sections for the active document.
 mod piece_controls;
 use crate::VectorcraftApp;
 use craft::ui::buttons::Button;
-use craft::ui::choice::Segmented;
-use craft::ui::contract::{Bind, Entry, Props as _, Show as _};
+use craft::ui::contract::{Bind, Entry, Show as _, ShowContainer as _};
 use craft::ui::display::Text;
+use craft::ui::sections::Section;
 use egui::{Context, Ui};
 use serde_json::json;
 use std::sync::{Arc, OnceLock, Weak};
 use vectorcraft_doc::{Document, cancel};
 use vectorcraft_engine::cmd::production_nest::prepared::{self, Stage};
-
-pub(crate) fn tabs(app: &mut VectorcraftApp, ui: &mut Ui) {
-    let entries = [Entry::new(Stage::Cut, tl!("Cut")), Entry::new(Stage::Bleed, tl!("Bleed")), Entry::new(Stage::Nest, tl!("Nest"))];
-    ui.horizontal(|ui| {
-        if let Some(&stage) = Segmented::new(tl!("Output tools"), Bind::given(app.ui.output_stage), &entries).show(ui).value() {
-            app.ui.output_stage = stage;
-        }
-    });
-}
 
 pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     let Some(doc) = app.session.active().map(|st| st.doc.clone()) else {
@@ -26,58 +17,40 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     };
     if prepared::present(&doc) {
         match prepared::recipe(&doc) {
-            Ok(r) => {
-                piece_controls::show(app, ui, &doc, &r);
-                let (label, cmd) = match app.ui.output_stage {
-                    Stage::Cut => (tl!("Export cut plate…"), "cut.export"),
-                    Stage::Bleed => (tl!("Export bleed PDF…"), "bleed.export"),
-                    Stage::Nest => {
-                        if r.version == 1 {
-                            Text::new(format!("{} × {} mm", r.width_mm, r.height_mm)).show(ui);
-                        }
-                        (tl!("Export sheet PDF…"), "nest.export")
-                    }
-                };
-                if Button::new(label).enabled(app.ui.output_stage != Stage::Nest || r.version == 1 || r.roll.is_some()).show(ui).clicked()
-                    && let Err(e) = app.run(cmd, json!({}))
-                {
-                    app.status(e);
-                }
-                if app.ui.output_stage == Stage::Nest
-                    && (r.version == 1 || r.roll.is_some())
-                    && Button::new(tl!("Remove sheet")).show(ui).clicked()
-                    && let Err(e) = app.run("nest.remove", json!({}))
-                {
-                    app.status(e);
-                }
-            }
+            Ok(r) => piece_controls::show(app, ui, &doc, &r),
             Err(e) => {
                 Text::new(crate::i18n::msg(&e.to_string())).show(ui);
             }
         }
         return;
     }
-    if app.ui.output_stage == Stage::Cut
-        && app
+    let linked = vectorcraft_engine::cmd::production_cut::clipping_link(&doc).unwrap_or(false);
+    Section::new(tl!("Cut")).show(ui, |ui, _| {
+        if app
             .session
             .active()
             .is_some_and(|s| !s.selection.objects.is_empty() && s.selection.objects.iter().all(|id| doc.node(*id).is_some_and(|n| n.clips())))
-        && Button::new(tl!("Prepare selected pieces")).show(ui).clicked()
-        && let Err(e) = app.run("cut.preparePieces", json!({}))
-    {
-        app.status(e);
-    }
-    let linked = vectorcraft_engine::cmd::production_cut::clipping_link(&doc).unwrap_or(false);
-    match app.ui.output_stage {
-        Stage::Cut => crate::production_cut::controls(app, ui),
-        Stage::Bleed if linked => crate::production_bleed::controls(app, ui),
-        Stage::Nest if linked || vectorcraft_engine::cmd::production_nest::settings(&doc).ok() != Some(None) => {
-            crate::production_nest::controls(app, ui)
+            && Button::new(tl!("Prepare selected pieces")).show(ui).clicked()
+            && let Err(e) = app.run("cut.preparePieces", json!({}))
+        {
+            app.status(e);
         }
-        _ => {
+        crate::production_cut::controls(app, ui);
+    });
+    Section::new(tl!("Bleed")).initially_open(false).show(ui, |ui, _| {
+        if linked {
+            crate::production_bleed::controls(app, ui);
+        } else {
             Text::new(tl!("Link a clipping boundary in Cut to use this tool.")).show(ui);
         }
-    }
+    });
+    Section::new(tl!("Nest")).initially_open(false).show(ui, |ui, _| {
+        if linked || vectorcraft_engine::cmd::production_nest::settings(&doc).ok() != Some(None) {
+            crate::production_nest::controls(app, ui);
+        } else {
+            Text::new(tl!("Link a clipping boundary in Cut to use this tool.")).show(ui);
+        }
+    });
 }
 
 struct Proof {
@@ -89,19 +62,18 @@ struct Proof {
 #[derive(Clone)]
 struct Job {
     source: Weak<Document>,
-    stage: Stage,
     token: cancel::CancelToken,
     result: Arc<OnceLock<Result<Proof, String>>>,
 }
-fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, stage: Stage) -> Job {
+fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
     let key = egui::Id::unique("prepared-output-preview");
     if let Some(old) = ctx.data_mut(|d| d.get_temp::<Job>(key)) {
-        if old.source.ptr_eq(&Arc::downgrade(doc)) && old.stage == stage {
+        if old.source.ptr_eq(&Arc::downgrade(doc)) {
             return old;
         }
         old.token.cancel();
     }
-    let job = Job { source: Arc::downgrade(doc), stage, token: cancel::CancelToken::new(), result: Arc::default() };
+    let job = Job { source: Arc::downgrade(doc), token: cancel::CancelToken::new(), result: Arc::default() };
     ctx.data_mut(|d| d.insert_temp(key, job.clone()));
     let task = job.clone();
     let source = doc.clone();
@@ -111,21 +83,12 @@ fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, stage: Stag
         Box::new(move || {
             let result = vectorcraft_engine::guard::catch_panic(|| {
                 cancel::scope(&task.token, None, || {
-                    let mut proof = prepared::drawing(&source, stage).map_err(|e| e.to_string())?;
+                    let recipe = prepared::recipe(&source).map_err(|e| e.to_string())?;
+                    let proof = prepared::output_drawing(&source, &recipe).map_err(|e| e.to_string())?;
                     let b = proof.artboards[0].rect;
-                    // Keep hairline cuts legible on a fitted source artboard. Only this screen preview is thickened.
-                    if stage == Stage::Cut {
-                        let width = b.width().max(b.height()) / 850.;
-                        for cut in prepared::recipe(&source).map_err(|e| e.to_string())?.pieces.into_iter().flat_map(|p| p.cuts) {
-                            if let Some(stroke) = proof.node_mut(cut).and_then(|n| n.appearance.stroke_mut()) {
-                                stroke.width = stroke.width.max(width);
-                            }
-                        }
-                    }
                     let image = vectorcraft_render::Renderer::new().render_region(&proof, b, 2048. / b.width().max(b.height()), true);
                     cancel::check().map_err(|e| e.to_string())?;
-                    let recipe = prepared::recipe(&source).map_err(|e| e.to_string())?;
-                    let hits = prepared::tools::silhouettes(&source, &recipe, stage).map_err(|e| e.to_string())?;
+                    let hits = prepared::tools::silhouettes(&source, &recipe, Stage::Nest).map_err(|e| e.to_string())?;
                     Ok(Proof {
                         texture: ctx.load_texture("Output proof", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR),
                         bounds: b,
@@ -146,11 +109,10 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
     let Some(st) = app.session.active() else {
         return false;
     };
-    let stage = app.ui.output_stage;
     if !prepared::present(&st.doc) {
-        return stage == Stage::Nest && crate::production_nest::canvas(app, ui);
+        return crate::production_nest::canvas(app, ui);
     }
-    let j = preview(app, ui.ctx(), &st.doc, stage);
+    let j = preview(app, ui.ctx(), &st.doc);
     let Some(result) = j.result.get() else {
         Text::new(tl!("Preparing Output preview…")).show(ui);
         if Button::new(tl!("Cancel")).show(ui).clicked() {
@@ -162,7 +124,7 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
         Ok(proof) => {
             use vectorcraft_geom::{Point, Shape};
             let texture = &proof.texture;
-            if stage == Stage::Nest {
+            if proof.recipe.has_sheet() {
                 let pt = vectorcraft_doc::Unit::Millimeters.points();
                 Text::new(format!(
                     "{:.0} × {:.0} mm · {} {}",
@@ -178,11 +140,7 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
                 let size = texture.size_vec2();
                 let scale = (area.width() / size.x).min(area.height() / size.y);
                 let rect = egui::Rect::from_center_size(area.center(), size * scale);
-                let label = match stage {
-                    Stage::Cut => tl!("Cut plate"),
-                    Stage::Bleed => tl!("Artwork with bleed"),
-                    Stage::Nest => tl!("Nested sheet"),
-                };
+                let label = if proof.recipe.has_sheet() { tl!("Nested sheet") } else { tl!("Output artwork") };
                 let response = ui.put(rect, egui::Image::new(texture).fit_to_exact_size(rect.size()).alt_text(label).sense(egui::Sense::click()));
                 let b = proof.bounds;
                 let pick = response.interact_pointer_pos().filter(|_| response.clicked()).map(|pos| {

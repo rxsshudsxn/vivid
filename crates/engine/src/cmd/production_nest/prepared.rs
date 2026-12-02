@@ -31,6 +31,13 @@ pub struct Recipe {
     pub roll: Option<tools::Roll>,
 }
 
+impl Recipe {
+    /// Version 1 records fixed placements. Version 2 has a sheet once a roll is configured.
+    pub fn has_sheet(&self) -> bool {
+        self.version == 1 || self.roll.is_some()
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Piece {
@@ -169,15 +176,27 @@ pub fn inspect(doc: &Document) -> Result<Value> {
 
 pub fn drawing(doc: &Document, stage: Stage) -> Result<Document> {
     let r = recipe(doc)?;
-    let layer = validate(doc, &r)?;
+    if stage == Stage::Nest && !r.has_sheet() {
+        return Err(issue("Re-nest the pieces to check clearances after changing print settings."));
+    }
+    project(doc, &r, stage)
+}
+
+/// The single Output canvas combines print and cut at the current production positions.
+pub fn output_drawing(doc: &Document, r: &Recipe) -> Result<Document> {
+    project(doc, r, Stage::Nest)
+}
+
+fn project(doc: &Document, r: &Recipe, stage: Stage) -> Result<Document> {
+    let layer = validate(doc, r)?;
     let mut out = doc.clone();
     out.artboards.retain(|b| b.id == r.artboard);
-    if stage == Stage::Nest {
-        out.artboards[0].rect = stock(&r);
+    if stage == Stage::Nest && r.has_sheet() {
+        out.artboards[0].rect = stock(r);
         out.artboards[0].color = None;
     }
     if r.version == 2 {
-        return tools::drawing(doc, out, &r, layer, stage);
+        return tools::drawing(doc, out, r, layer, stage);
     }
     let mut pieces = Vec::with_capacity(r.pieces.len());
     for p in &r.pieces {

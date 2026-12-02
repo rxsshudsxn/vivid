@@ -118,8 +118,34 @@ pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, r
     if d.selected != before {
         d.read_selection(r);
     }
-    ui.separator();
-    let (label, cmd, mut args) = match app.ui.output_stage {
+    for (stage, title) in [(Stage::Cut, tl!("Cut")), (Stage::Bleed, tl!("Bleed")), (Stage::Nest, tl!("Nest"))] {
+        let open = if r.has_sheet() { stage == Stage::Nest } else { stage == Stage::Cut };
+        Section::new(title).initially_open(open).show(ui, |ui, _| {
+            tool(app, ui, &mut d, stage);
+            let (label, cmd) = match stage {
+                Stage::Cut => (tl!("Export cut plate…"), "cut.export"),
+                Stage::Bleed => (tl!("Export bleed PDF…"), "bleed.export"),
+                Stage::Nest => (tl!("Export sheet PDF…"), "nest.export"),
+            };
+            if Button::new(label).enabled(stage != Stage::Nest || r.has_sheet()).show(ui).clicked()
+                && let Err(e) = app.run(cmd, json!({}))
+            {
+                app.status(e);
+            }
+            if stage == Stage::Nest
+                && r.has_sheet()
+                && Button::new(tl!("Remove sheet")).show(ui).clicked()
+                && let Err(e) = app.run("nest.remove", json!({}))
+            {
+                app.status(e);
+            }
+        });
+    }
+    ui.ctx().data_mut(|m| m.insert_temp(key, d));
+}
+
+fn tool(app: &mut VectorcraftApp, ui: &mut Ui, d: &mut Draft, stage: Stage) {
+    let (label, cmd, mut args) = match stage {
         Stage::Cut => {
             flag(ui, tl!("Cut perimeter"), &mut d.cut.enabled);
             flag(ui, tl!("Include approved holes"), &mut d.cut.holes);
@@ -164,5 +190,4 @@ pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, r
             Err(e) => app.status(e),
         }
     }
-    ui.ctx().data_mut(|m| m.insert_temp(key, d));
 }

@@ -124,11 +124,8 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         ui.painter().rect_filled(full, 0.0, fill.egui());
         return;
     };
-    if app.ui.workspaces.set.current == crate::workspaces::OUTPUT {
-        crate::output_tabs::tabs(app, ui);
-        if crate::output_tabs::canvas(app, ui) {
-            return;
-        }
+    if app.ui.workspaces.set.current == crate::workspaces::OUTPUT && crate::output::canvas(app, ui) {
+        return;
     }
     show_document(app, ui, win, BodyKind::Live);
 }

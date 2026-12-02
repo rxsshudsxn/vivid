@@ -58,7 +58,7 @@ pub mod layout_migration;
 pub mod menus;
 pub mod opening;
 mod original_editor;
-mod output_tabs;
+mod output;
 mod production_bleed;
 mod production_cut;
 mod production_nest;
