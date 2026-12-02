@@ -1,6 +1,7 @@
 //! One production canvas and independent tool sections for the active document.
 mod sheet;
 pub(crate) use sheet::{sheet_actions, sheet_panel, sheet_size, size_label};
+pub(crate) mod library;
 mod palette;
 mod piece_controls;
 pub(crate) use piece_controls::select_all;
@@ -18,72 +19,205 @@ use vectorcraft_engine::cmd::production_nest::prepared::{self, Stage};
 
 /// The same labelled, scrubbable measurement row for prepared kits and individual panels.
 pub(crate) fn measurement(ui: &mut Ui, label: &'static str, value: f64, unit: &'static str, range: std::ops::RangeInclusive<f64>) -> Option<f64> {
-    use craft::ui::{contract::FieldLayout, form::Field, text::NumberField};
-    let mut committed = None;
-    Field::new(label).layout(FieldLayout::Line).show(ui, |ui, _| {
-        committed = NumberField::new(label, Bind::given(Some(value))).unit(unit).range(range.clone()).show(ui).events.committed().copied().flatten();
-    });
-    committed
+    use craft::ui::text::NumberField;
+    ui.horizontal(|ui| {
+        ui.label(label);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            NumberField::new(label, Bind::given(Some(value))).unit(unit).range(range).show(ui).events.committed().copied().flatten()
+        })
+        .inner
+    })
+    .inner
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Inspector {
+    Inspect,
+    Colour,
+    Cut,
+    Bleed,
+    Nest,
+    Export,
+}
+
+impl Inspector {
+    fn picker(ui: &mut Ui, uid: u64) -> Self {
+        let key = egui::Id::unique(("output-inspector-tool", uid));
+        let mut active = ui.ctx().data_mut(|m| m.get_temp(key)).unwrap_or(Self::Inspect);
+        use craft::behavior::IconId;
+        use craft::ui::buttons::{Arrangement, ToggleButton};
+        use craft::ui::contract::Props as _;
+        let choices = [
+            (Self::Inspect, tl!("Inspect"), "frame"),
+            (Self::Colour, tl!("Colour"), "palette"),
+            (Self::Cut, tl!("Cut"), "scissors"),
+            (Self::Bleed, tl!("Bleed"), "layers"),
+            (Self::Nest, tl!("Nest"), "layout-grid"),
+            (Self::Export, tl!("Export"), "external-link"),
+        ];
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = ui.spacing().item_spacing.x.min(3.);
+            for (tool, title, icon) in choices {
+                if ToggleButton::new(title, Bind::given(active == tool))
+                    .icon(IconId::new(icon))
+                    .size(craft::theme::ControlSize::Sm)
+                    .arrangement(Arrangement::Stacked)
+                    .show(ui)
+                    .events
+                    .landed()
+                    .is_some()
+                {
+                    active = tool;
+                }
+            }
+        });
+        ui.separator();
+        ui.ctx().data_mut(|m| m.insert_temp(key, active));
+        active
+    }
 }
 
 pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
-    let Some(doc) = app.session.active().map(|st| st.doc.clone()) else {
-        return;
-    };
+    let Some(st) = app.session.active() else { return };
+    let doc = st.doc.clone();
+    let active = Inspector::picker(ui, st.uid);
     if prepared::present(&doc) {
         match prepared::recipe(&doc) {
-            Ok(r) => piece_controls::show(app, ui, &doc, &r),
+            Ok(r) => piece_controls::show(app, ui, &doc, &r, active),
             Err(e) => {
                 Text::new(crate::i18n::msg(&e.to_string())).show(ui);
             }
         }
         return;
     }
-    let groups: std::collections::BTreeSet<_> = app.session.active().into_iter().flat_map(|st| st.selection.objects.iter().copied()).collect();
-    if !groups.is_empty() {
-        let names = groups
-            .iter()
-            .filter_map(|id| doc.node(*id))
-            .map(|n| n.name.clone().unwrap_or_else(|| format!("{} {}", tl!("Object"), n.id)))
-            .collect::<Vec<_>>();
-        Text::new(names.join(", ")).show(ui);
-        palette::show(app, ui, &doc, &groups);
-    }
+    let groups = st.selection.objects.iter().copied().collect::<std::collections::BTreeSet<_>>();
     let linked = vectorcraft_engine::cmd::production_cut::clipping_link(&doc).unwrap_or(false);
-    Section::new(tl!("Cut")).show(ui, |ui, _| {
-        if app
-            .session
-            .active()
-            .is_some_and(|s| !s.selection.objects.is_empty() && s.selection.objects.iter().all(|id| doc.node(*id).is_some_and(|n| n.clips())))
-            && Button::new(tl!("Prepare selected pieces")).show(ui).clicked()
-            && let Err(e) = app.run("cut.preparePieces", json!({}))
+    match active {
+        Inspector::Inspect => {
+            Text::new(format!("{} {}", groups.len(), tl!("selected"))).show(ui);
+            for id in &groups {
+                if let Some(node) = doc.node(*id) {
+                    ui.label(node.name.clone().unwrap_or_else(|| format!("{} {}", tl!("Object"), id)));
+                    if let Some(bounds) = node.geometric_bounds() {
+                        ui.label(size_label(bounds.size()));
+                    }
+                }
+            }
+            if groups.is_empty() {
+                ui.label(tl!("Select a piece on the canvas."));
+            }
+        }
+        Inspector::Colour if groups.is_empty() => {
+            ui.label(tl!("Select artwork to inspect its colours."));
+        }
+        Inspector::Colour => palette::show(app, ui, &doc, &groups),
+        Inspector::Cut => {
+            if !groups.is_empty()
+                && groups.iter().all(|id| doc.node(*id).is_some_and(|n| n.clips()))
+                && Button::new(tl!("Prepare selected pieces")).show(ui).clicked()
+                && let Err(e) = app.run("cut.preparePieces", json!({}))
+            {
+                app.status(e);
+            }
+            crate::production_cut::controls(app, ui);
+        }
+        Inspector::Bleed if linked => crate::production_bleed::controls(app, ui),
+        Inspector::Nest if linked || vectorcraft_engine::cmd::production_nest::settings(&doc).ok() != Some(None) => {
+            crate::production_nest::controls(app, ui)
+        }
+        Inspector::Bleed | Inspector::Nest => {
+            ui.label(tl!("Link a clipping boundary in Cut to use this tool."));
+        }
+        Inspector::Export => {
+            exports(
+                app,
+                ui,
+                [
+                    vectorcraft_engine::cmd::production_cut::linked(&doc),
+                    vectorcraft_engine::cmd::production_cut::bleed_mm(&doc).is_ok_and(|mm| mm > 0.),
+                    vectorcraft_engine::cmd::production_nest::settings(&doc).ok().flatten().is_some(),
+                ],
+            );
+        }
+    }
+}
+
+fn exports(app: &mut VectorcraftApp, ui: &mut Ui, enabled: [bool; 3]) {
+    use craft::ui::contract::Props as _;
+    for ((label, cmd), enabled) in
+        [(tl!("Export cut plate…"), "cut.export"), (tl!("Export bleed PDF…"), "bleed.export"), (tl!("Export sheet PDF…"), "nest.export")]
+            .into_iter()
+            .zip(enabled)
+    {
+        if Button::new(label).enabled(enabled).show(ui).clicked()
+            && let Err(e) = app.run(cmd, json!({}))
         {
             app.status(e);
         }
-        crate::production_cut::controls(app, ui);
-    });
-    Section::new(tl!("Bleed")).initially_open(false).show(ui, |ui, _| {
-        if linked {
-            crate::production_bleed::controls(app, ui);
-        } else {
-            Text::new(tl!("Link a clipping boundary in Cut to use this tool.")).show(ui);
-        }
-    });
-    Section::new(tl!("Nest")).initially_open(false).show(ui, |ui, _| {
-        if linked || vectorcraft_engine::cmd::production_nest::settings(&doc).ok() != Some(None) {
-            crate::production_nest::controls(app, ui);
-        } else {
-            Text::new(tl!("Link a clipping boundary in Cut to use this tool.")).show(ui);
-        }
-    });
+    }
+    Section::new(tl!("Preflight")).initially_open(false).show(ui, |ui, _| crate::panels::preflight::checks(app, ui));
 }
 
-struct Proof {
+struct Picture {
     drawing: Arc<Document>,
     texture: egui::TextureHandle,
+}
+struct Proof {
+    picture: Picture,
+    rows: Vec<library::Row>,
     bounds: vectorcraft_geom::Rect,
     recipe: prepared::Recipe,
     hits: Vec<(vectorcraft_doc::NodeId, vectorcraft_geom::BezPath)>,
+}
+impl Picture {
+    fn render(ctx: &Context, doc: Document, bounds: vectorcraft_geom::Rect) -> Self {
+        let image = vectorcraft_render::Renderer::new().render_region(&doc, bounds, 2048. / bounds.width().max(bounds.height()), true);
+        Self {
+            drawing: Arc::new(doc),
+            texture: ctx.load_texture("Output proof", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Filtered {
+    source: Weak<Document>,
+    layers: prepared::ProofLayers,
+    token: cancel::CancelToken,
+    result: Arc<OnceLock<Result<Picture, String>>>,
+}
+
+fn filtered_picture(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, proof: &Proof, layers: prepared::ProofLayers) -> Filtered {
+    let key = egui::Id::unique("output-filtered-picture");
+    if let Some(old) = ctx.data_mut(|m| m.get_temp::<Filtered>(key)) {
+        if old.layers == layers && old.source.ptr_eq(&Arc::downgrade(doc)) {
+            return old;
+        }
+        old.token.cancel();
+    }
+    let job = Filtered { source: Arc::downgrade(doc), layers, token: cancel::CancelToken::new(), result: Arc::default() };
+    ctx.data_mut(|m| m.insert_temp(key, job.clone()));
+    let task = job.clone();
+    let source = doc.clone();
+    let recipe = proof.recipe.clone();
+    let bounds = proof.bounds;
+    let ctx = ctx.clone();
+    app.jobs().spawn(
+        "output-proof-layers",
+        Box::new(move || {
+            let result = vectorcraft_engine::guard::catch_panic(|| {
+                cancel::scope(&task.token, None, || {
+                    let drawing = prepared::output_preview(&source, &recipe, layers).map_err(|e| e.to_string())?;
+                    cancel::check().map_err(|e| e.to_string())?;
+                    Ok(Picture::render(&ctx, drawing, bounds))
+                })
+            })
+            .unwrap_or_else(|_| Err("Could not render the Output proof.".into()));
+            let _ = task.result.set(result);
+            ctx.request_repaint();
+        }),
+    );
+    job
 }
 #[derive(Clone)]
 struct Job {
@@ -112,16 +246,24 @@ fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
                     let recipe = prepared::recipe(&source).map_err(|e| e.to_string())?;
                     let proof = prepared::output_drawing(&source, &recipe).map_err(|e| e.to_string())?;
                     let b = proof.artboards[0].rect;
-                    let image = vectorcraft_render::Renderer::new().render_region(&proof, b, 2048. / b.width().max(b.height()), true);
-                    cancel::check().map_err(|e| e.to_string())?;
+                    let picture = Picture::render(&ctx, proof, b);
                     let hits = prepared::tools::silhouettes(&source, &recipe, Stage::Nest).map_err(|e| e.to_string())?;
-                    Ok(Proof {
-                        drawing: Arc::new(proof),
-                        texture: ctx.load_texture("Output proof", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR),
-                        bounds: b,
-                        recipe,
-                        hits,
-                    })
+                    let mut renderer = vectorcraft_render::Renderer::new();
+                    let mut rows = Vec::with_capacity(recipe.pieces.len());
+                    for p in &recipe.pieces {
+                        cancel::check().map_err(|e| e.to_string())?;
+                        let thumbnail = renderer
+                            .render_thumbnail(&source, p.group, 80)
+                            .map(|img| ctx.load_texture("Source piece", crate::canvas::color_image_owned(img), egui::TextureOptions::LINEAR));
+                        rows.push(library::Row {
+                            group: p.group,
+                            name: library::name(&source, p.group),
+                            size: source.node(p.frame).and_then(|n| n.geometric_bounds()).map(|b| b.size()),
+                            copies: hits.iter().filter(|(id, _)| *id == p.group).count(),
+                            thumbnail,
+                        });
+                    }
+                    Ok(Proof { picture, rows, bounds: b, recipe, hits })
                 })
             })
             .unwrap_or_else(|_| Err("Could not render the Output proof.".into()));
@@ -137,9 +279,15 @@ pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
         return false;
     };
     if !prepared::present(&st.doc) {
-        return crate::production_nest::canvas(app, ui);
+        let doc = st.doc.clone();
+        if crate::production_nest::canvas(app, ui) {
+            return true;
+        }
+        library::candidates(app, ui, &doc);
+        return false;
     }
-    let j = preview(app, ui.ctx(), &st.doc);
+    let source = st.doc.clone();
+    let j = preview(app, ui.ctx(), &source);
     let Some(result) = j.result.get() else {
         Text::new(tl!("Preparing Output preview…")).show(ui);
         if Button::new(tl!("Cancel")).show(ui).clicked() {
@@ -149,10 +297,37 @@ pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
     };
     match result {
         Ok(proof) => {
-            if proof.recipe.has_sheet() {
-                Text::new(format!("{} · {} {}", size_label(proof.bounds.size()), proof.hits.len(), tl!("placed"))).show(ui);
+            library::show(app, ui, &proof.rows, Some(&proof.recipe));
+            let key = egui::Id::unique(("output-proof-layers", app.session.active().map(|s| s.uid)));
+            let mut layers = ui.ctx().data_mut(|m| m.get_temp(key)).unwrap_or(prepared::ProofLayers::ALL);
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(if proof.recipe.has_sheet() { tl!("Sheet") } else { tl!("Artwork") });
+                ui.label(format!("{} · {} {}", size_label(proof.bounds.size()), proof.hits.len(), tl!("pieces placed")));
+                ui.separator();
+                ui.checkbox(&mut layers.artwork, tl!("Artwork"));
+                ui.checkbox(&mut layers.cuts, tl!("Cut paths"));
+                ui.add_enabled(proof.recipe.version == 2 && layers.artwork, egui::Checkbox::new(&mut layers.bleed, tl!("Bleed")));
+                viewport::bounds_toggle(ui);
+            });
+            ui.ctx().data_mut(|m| m.insert_temp(key, layers));
+            if layers == prepared::ProofLayers::ALL {
+                viewport::show(app, ui, proof, &proof.picture);
+            } else {
+                let filtered = filtered_picture(app, ui.ctx(), &source, proof, layers);
+                match filtered.result.get() {
+                    Some(Ok(pic)) => viewport::show(app, ui, proof, pic),
+                    Some(Err(msg)) => {
+                        ui.label(crate::i18n::msg(msg));
+                    }
+                    None => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(tl!("Updating sheet preview…"));
+                        });
+                        viewport::show(app, ui, proof, &proof.picture);
+                    }
+                }
             }
-            viewport::show(app, ui, proof);
         }
         Err(e) => {
             Text::new(crate::i18n::msg(e)).show(ui);

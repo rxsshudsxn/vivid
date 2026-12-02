@@ -308,7 +308,7 @@ fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
             let layout = if id == DESIGN {
                 crate::panel_docking::inspector_workspace(&[(&["properties"], None)], 240.0, true)
             } else {
-                crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, true)
+                crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 348.0, true)
             };
             NamedWorkspace::new(id, mode_name(label, saved), layout)
         })
@@ -323,6 +323,7 @@ pub(crate) fn migrate_inspectors(ui: &mut UiState) {
         // A profile which specified Output without a dock inherited the full upstream editor.
         // Switching away persisted that fallback as Output's last-used layout.
         (OUTPUT, crate::panel_docking::default_workspace(&[])),
+        (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, true)),
         (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, false)),
         (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["preflight", "separations"], None)], 310.0, false)),
         (DESIGN, crate::panel_docking::inspector_workspace(&[(&["properties", "layers"], None)], 240.0, true)),

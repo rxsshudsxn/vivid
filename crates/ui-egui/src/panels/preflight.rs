@@ -287,14 +287,12 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     }
     if app.ui.workspaces.set.current == crate::workspaces::OUTPUT {
         crate::output::controls(app, ui);
-        use craft::ui::contract::ShowContainer as _;
-        craft::ui::sections::Section::new(tl!("Preflight")).initially_open(false).show(ui, |ui, _| checks(app, ui));
         return;
     }
     checks(app, ui);
 }
 
-fn checks(app: &mut VectorcraftApp, ui: &mut Ui) {
+pub(crate) fn checks(app: &mut VectorcraftApp, ui: &mut Ui) {
     let force = options(app, ui);
     Divider::horizontal().show(ui);
     if app.session.active().is_some_and(|st| st.interaction.is_some()) || app.session.tool_busy() {

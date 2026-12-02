@@ -217,6 +217,23 @@ pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
     let layout = &p.layout;
     let stock = layout.sheet.stock;
     let placed = layout.copies.len();
+    let doc = app.session.active().map(|st| st.doc.clone());
+    if let Some(doc) = doc {
+        let rows = layout
+            .panels
+            .iter()
+            .enumerate()
+            .map(|(i, panel)| crate::output::library::Row {
+                group: panel.group,
+                name: crate::output::library::name(&doc, panel.group),
+                size: Some(panel.bounds.size()),
+                copies: layout.copies.iter().filter(|c| c.group == panel.group).count(),
+                thumbnail: p.textures.get(i).cloned(),
+            })
+            .collect::<Vec<_>>();
+        crate::output::library::show(app, ui, &rows, None);
+    }
+    crate::output::viewport::bounds_toggle(ui);
     Text::new(format!(
         "{}  ·  {} × {} mm  ·  {} / {} {}",
         tl!("Nested sheet"),

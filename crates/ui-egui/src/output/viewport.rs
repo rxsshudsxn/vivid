@@ -77,11 +77,11 @@ fn detail(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, view: Canvas
     ctx.data_mut(|m| m.insert_temp(id, d.clone()));
     Some(d)
 }
-pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, p: &Proof) {
-    let drawing = p.drawing.clone();
+pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, p: &Proof, picture: &super::Picture) {
+    let drawing = picture.drawing.clone();
     let label = if p.recipe.has_sheet() { tl!("Nested sheet") } else { tl!("Output artwork") };
     sheet(app, ui, p.bounds, &p.hits, Some(&p.recipe), label, |app, ctx, view| {
-        let mut shapes = vec![texture(view, &p.texture, p.bounds)];
+        let mut shapes = vec![texture(view, &picture.texture, p.bounds)];
         if let Some(job) = detail(app, ctx, &drawing, view, p.bounds)
             && let Some(tile) = job.image.get()
         {
@@ -98,6 +98,15 @@ pub(crate) fn legacy(app: &mut VectorcraftApp, ui: &mut Ui, b: Rect, hits: &Hits
         shapes.extend(textures.iter().map(|(tex, b)| texture(view, tex, *b)));
         shapes
     });
+}
+fn bounds_key() -> egui::Id {
+    egui::Id::unique("output-show-bounds")
+}
+pub(crate) fn bounds_toggle(ui: &mut Ui) {
+    let mut bounds = ui.ctx().data_mut(|m| m.get_temp(bounds_key())).unwrap_or(false);
+    if ui.checkbox(&mut bounds, tl!("Bounds")).changed() {
+        ui.ctx().data_mut(|m| m.insert_temp(bounds_key(), bounds));
+    }
 }
 fn sheet(
     app: &mut VectorcraftApp,
@@ -157,6 +166,13 @@ fn sheet(
         .show(ui, |ui, env| {
             if let Some(space) = canvas_space(&env.env) {
                 let mut shapes = paint(app, ui.ctx(), space.view);
+                if ui.ctx().data_mut(|m| m.get_temp::<bool>(bounds_key())).unwrap_or(false) {
+                    for (_, curve) in hits {
+                        let b = curve.bounding_box();
+                        let corners = [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)].map(|p| space.view.to_screen(p.into()));
+                        shapes.push(egui::Shape::closed_line(corners.to_vec(), ui.visuals().widgets.noninteractive.fg_stroke));
+                    }
+                }
                 for (_, curve) in hits.iter().filter(|(id, _)| selected.contains(id)) {
                     let mut points = vec![];
                     vectorcraft_geom::flatten(curve.clone(), (0.6 / space.view.zoom).max(0.01), |el| match el {

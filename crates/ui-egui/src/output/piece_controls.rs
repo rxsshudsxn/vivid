@@ -2,7 +2,7 @@ use super::*;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::Props as _;
 use craft::ui::pickers::Select;
-use craft::ui::{form::Field, style::Variant, text::TextField};
+use craft::ui::{contract::Sizing, style::Variant, text::TextField};
 use prepared::tools::{Bleed, Cut, Method, Roll};
 use std::collections::BTreeSet;
 use vectorcraft_doc::NodeId;
@@ -28,10 +28,7 @@ impl Draft {
             quarter_turns: false,
             copies: 1,
         });
-        let mut d =
-            Self { source: Arc::downgrade(doc), selected: roll.groups.iter().copied().collect(), cut: Cut::default(), bleed: default_bleed(), roll };
-        d.read_selection(r);
-        d
+        Self { source: Arc::downgrade(doc), selected: BTreeSet::new(), cut: Cut::default(), bleed: default_bleed(), roll }
     }
     fn read_selection(&mut self, r: &prepared::Recipe) {
         if let Some(p) = r.pieces.iter().find(|p| self.selected.contains(&p.group)) {
@@ -51,18 +48,26 @@ fn flag(ui: &mut Ui, label: &'static str, value: &mut bool) {
     }
 }
 fn text_field(ui: &mut Ui, label: &'static str, value: &mut String) {
-    Field::new(label).show(ui, |ui, _| {
-        TextField::new(label, Bind::bound(value)).show(ui);
-    });
+    ui.label(label);
+    TextField::new(label, Bind::bound(value)).sizing(Sizing::FillWidth).show(ui);
 }
 fn draft(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, r: &prepared::Recipe) -> (egui::Id, Draft) {
     let key = egui::Id::unique(("piece-tool-draft", app.session.active().map(|s| s.uid)));
     let mut d = ctx.data_mut(|m| m.get_temp::<Draft>(key)).unwrap_or_else(|| Draft::new(doc, r));
     if !d.source.ptr_eq(&Arc::downgrade(doc)) {
-        let mut fresh = Draft::new(doc, r);
-        fresh.selected = d.selected.intersection(&r.pieces.iter().map(|p| p.group).collect()).copied().collect();
-        fresh.read_selection(r);
-        d = fresh;
+        d = Draft::new(doc, r);
+    }
+    let pieces: BTreeSet<_> = r.pieces.iter().map(|p| p.group).collect();
+    let selected = app
+        .session
+        .active()
+        .into_iter()
+        .flat_map(|st| &st.selection.objects)
+        .filter_map(|id| std::iter::successors(Some(*id), |id| doc.parent_of(*id)).find(|id| pieces.contains(id)))
+        .collect();
+    if d.selected != selected {
+        d.selected = selected;
+        d.read_selection(r);
     }
     (key, d)
 }
@@ -114,64 +119,46 @@ pub(super) fn canvas_selection(
     }
     d.selected
 }
-pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, r: &prepared::Recipe) {
+pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, r: &prepared::Recipe, active: Inspector) {
     let (key, mut d) = draft(app, ui.ctx(), doc, r);
-    let before = d.selected.clone();
-    ui.horizontal(|ui| {
-        Text::new(format!("{} / {} {}", d.selected.len(), r.pieces.len(), tl!("pieces"))).show(ui);
-        if Button::new(tl!("Select all")).show(ui).clicked() {
-            d.selected = r.pieces.iter().map(|p| p.group).collect();
-        }
-        if Button::new(tl!("Clear")).show(ui).clicked() {
-            d.selected.clear();
-        }
-    });
-    let names =
-        r.pieces.iter().filter(|p| d.selected.contains(&p.group)).filter_map(|p| doc.node(p.group)?.name.as_deref()).collect::<Vec<_>>().join(", ");
-    if !names.is_empty() {
-        Text::new(names).show(ui);
-    }
-    Section::new(tl!("Choose pieces")).initially_open(false).show(ui, |ui, _| {
-        egui::ScrollArea::vertical().id_salt("output-piece-list").max_height(110.).show(ui, |ui| {
-            for p in &r.pieces {
-                let name = doc.node(p.group).and_then(|n| n.name.clone()).unwrap_or_else(|| format!("{} {}", tl!("Piece"), p.group));
-                if let Some(&yes) = Checkbox::new(Bind::given(d.selected.contains(&p.group))).label(name).show(ui).events.landed() {
-                    if yes {
-                        d.selected.insert(p.group);
-                    } else {
-                        d.selected.remove(&p.group);
-                    }
+    ui.strong(format!("{} / {} {}", d.selected.len(), r.pieces.len(), tl!("pieces selected")));
+    ui.add_space(ui.spacing().item_spacing.y);
+    match active {
+        Inspector::Inspect => {
+            if d.selected.is_empty() {
+                ui.label(tl!("Select a piece in the library or on the sheet."));
+            }
+            for p in r.pieces.iter().filter(|p| d.selected.contains(&p.group)).take(4) {
+                if let Some(n) = doc.node(p.group) {
+                    ui.strong(n.name.clone().unwrap_or_else(|| format!("{} {}", tl!("Piece"), p.group)));
+                }
+                if let Some(b) = doc.node(p.frame).and_then(|n| n.geometric_bounds()) {
+                    ui.label(size_label(b.size()));
                 }
             }
-        });
-    });
-    if d.selected != before {
-        d.read_selection(r);
-        select_sources(app, &d.selected);
-    }
-    super::palette::show(app, ui, doc, &d.selected);
-    for (stage, title) in [(Stage::Cut, tl!("Cut")), (Stage::Bleed, tl!("Bleed")), (Stage::Nest, tl!("Nest"))] {
-        let open = if r.has_sheet() { stage == Stage::Nest } else { stage == Stage::Cut };
-        Section::new(title).initially_open(open).show(ui, |ui, _| {
-            tool(app, ui, &mut d, stage);
-            let (label, cmd) = match stage {
-                Stage::Cut => (tl!("Export cut plate…"), "cut.export"),
-                Stage::Bleed => (tl!("Export bleed PDF…"), "bleed.export"),
-                Stage::Nest => (tl!("Export sheet PDF…"), "nest.export"),
-            };
-            if Button::new(label).enabled(stage != Stage::Nest || r.has_sheet()).show(ui).clicked()
-                && let Err(e) = app.run(cmd, json!({}))
-            {
-                app.status(e);
+            if d.selected.len() > 4 {
+                ui.label(format!("+{} {}", d.selected.len() - 4, tl!("more in the library")));
             }
-            if stage == Stage::Nest
-                && r.has_sheet()
+        }
+        Inspector::Colour => {
+            if d.selected.is_empty() {
+                ui.label(tl!("Select artwork to inspect its colours."));
+            } else {
+                super::palette::show(app, ui, doc, &d.selected);
+            }
+        }
+        Inspector::Cut => tool(app, ui, &mut d, Stage::Cut),
+        Inspector::Bleed => tool(app, ui, &mut d, Stage::Bleed),
+        Inspector::Nest => {
+            tool(app, ui, &mut d, Stage::Nest);
+            if r.has_sheet()
                 && Button::new(tl!("Remove sheet")).variant(Variant::DANGER).show(ui).clicked()
                 && let Err(e) = app.run("nest.remove", json!({}))
             {
                 app.status(e);
             }
-        });
+        }
+        Inspector::Export => exports(app, ui, [true, true, r.has_sheet()]),
     }
     ui.ctx().data_mut(|m| m.insert_temp(key, d));
 }
@@ -193,7 +180,8 @@ fn tool(app: &mut VectorcraftApp, ui: &mut Ui, d: &mut Draft, stage: Stage) {
                 Entry::new(Method::Mirror, tl!("Mirror edges")),
                 Entry::new(Method::VectorContinuation, tl!("Vector continuation")),
             ];
-            if let Some(m) = Select::new(tl!("Bleed method"), Bind::given(d.bleed.method), &methods).show(ui).value() {
+            ui.label(tl!("Bleed method"));
+            if let Some(m) = Select::new(tl!("Bleed method"), Bind::given(d.bleed.method), &methods).sizing(Sizing::FillWidth).show(ui).value() {
                 d.bleed.method = *m;
             }
             if d.bleed.method == Method::Solid {
@@ -216,7 +204,7 @@ fn tool(app: &mut VectorcraftApp, ui: &mut Ui, d: &mut Draft, stage: Stage) {
         }
     };
     args["groups"] = json!(d.selected);
-    if Button::new(label).variant(Variant::PRIMARY).enabled(!d.selected.is_empty()).show(ui).clicked() {
+    if Button::new(label).variant(Variant::PRIMARY).sizing(Sizing::FillWidth).enabled(!d.selected.is_empty()).show(ui).clicked() {
         match app.run(cmd, args) {
             Ok(_) => (),
             Err(e) => app.status(e),

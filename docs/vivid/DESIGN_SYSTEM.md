@@ -32,7 +32,12 @@ Design starts with six tools for selection, direct selection, paths, shapes, tex
 
 **Artwork outline** beside Home reveals a left-hand artboard selector and the Layers tree. Selecting an object reveals its containing hierarchy. The title-bar search becomes an icon on narrower windows. Rendering timings are available through **Help → Copy Troubleshooting Info**.
 
-Output uses the same docked tool rail as Design for Selection, Hand and Zoom. Fit to view and Sheet sit below them. The 310 pt inspector opens on the production tools and also offers Sheet and Separations. The default Output layout has no additional right-hand icon strip. Sheet gives the physical stock dimensions. For roll stock, editing the width re-nests all placed pieces and the resulting length is read-only. Design uses Artboard for the editable drawing surface. Both workspaces retain their own panel arrangements. Window gives access to the full panel list.
+Output uses the same docked tool rail as Design for Selection, Hand and Zoom. Fit to view and Sheet sit below them. The 348 pt inspector opens on the production tools and also offers Sheet and Separations. The default Output layout has no additional right-hand icon strip. Sheet gives the physical stock dimensions. For roll stock, editing the width re-nests all placed pieces and the resulting length is read-only. Design uses Artboard for the editable drawing surface. Both workspaces retain their own panel arrangements. Window gives access to the full panel list.
+
+The Output job library lists source pieces beside one sheet. Each prepared piece has a thumbnail, dimensions and copy count. Search filters the rows. Click selects a source and Shift-click or Command-click toggles it. Sources identifies the native drawing. In narrow windows the library opens from the canvas header.
+
+The right inspector switches between Inspect, Colour, Cut, Bleed, Nest and Export. Each tool acts on the selection or job shown. Preview controls above prepared sheets switch artwork, cut paths, bleed and bounds independently of the saved production settings. Bleed visibility applies to artwork with a native bleed definition.
+
 
 
 ## macOS control conventions

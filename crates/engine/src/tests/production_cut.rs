@@ -528,6 +528,34 @@ fn output_combines_print_and_cut_in_place_until_a_sheet_is_created() {
 }
 
 #[test]
+fn proof_layers_preserve_nested_positions_and_the_export_drawing() {
+    use crate::cmd::production_nest::prepared::{self, ProofLayers, Stage};
+    let (mut s, group, _) = print_piece();
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"solid","mm":2,"color":"#00ffff"})).unwrap();
+    s.execute("nest.repack", &json!({"groups":[group],"widthMm":150,"marginMm":3,"gapMm":4,"copies":2,"quarterTurns":false})).unwrap();
+    let doc = &s.doc().unwrap().doc;
+    let recipe = prepared::recipe(doc).unwrap();
+    let full = prepared::drawing(doc, Stage::Nest).unwrap();
+    let cut = prepared::output_preview(doc, &recipe, ProofLayers { artwork: false, ..ProofLayers::ALL }).unwrap();
+    let face = prepared::output_preview(doc, &recipe, ProofLayers { cuts: false, bleed: false, artwork: true }).unwrap();
+    let print = prepared::output_preview(doc, &recipe, ProofLayers { cuts: false, ..ProofLayers::ALL }).unwrap();
+    assert_eq!(cut.artboards, full.artboards);
+    let pieces = |d: &vectorcraft_doc::Document| d.layers[0].children().unwrap().to_vec();
+    let cuts = pieces(&cut);
+    let faces = pieces(&face);
+    let prints = pieces(&print);
+    assert_eq!((cuts.len(), faces.len(), prints.len()), (2, 2, 2));
+    for ((cut, face), print) in cuts.iter().zip(&faces).zip(&prints) {
+        assert!(cut.children().unwrap().iter().all(|n| n.path_data().is_some() && !n.appearance.has_visible_fill()));
+        let trim = face.geometric_bounds().unwrap();
+        let bleed = print.geometric_bounds().unwrap();
+        assert!(bleed.contains_rect(trim) && bleed.width() > trim.width());
+        assert!(trim.center().distance(cut.geometric_bounds().unwrap().center()) < 0.01);
+    }
+    assert_eq!(prepared::drawing(doc, Stage::Nest).unwrap().layers, full.layers);
+}
+
+#[test]
 fn piece_tools_keep_design_and_holes_and_reject_a_roll_that_cannot_fit() {
     use crate::cmd::production_nest::prepared::{self, Stage};
     let (mut s, group, hole) = print_piece();

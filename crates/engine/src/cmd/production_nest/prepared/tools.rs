@@ -142,7 +142,7 @@ pub fn plan(doc: &Arc<Document>, v: &Value, stage: Stage) -> Result<Change> {
         let mut proof = doc.as_ref().clone();
         for p in r.pieces.iter().filter(|p| ids.contains(&p.group)) {
             cancel::check()?;
-            checked_piece(doc, &mut proof, p, stage)?;
+            checked_piece(doc, &mut proof, p, stage, super::ProofLayers::ALL)?;
         }
     }
     if let Some(roll) = &r.roll {
@@ -492,12 +492,12 @@ fn artwork(doc: &Document, out: &mut Document, p: &Piece, children: &[Arc<Node>]
     let band = clip(out, &ring, band);
     Ok(Node::group(out.alloc_id(), vec![Arc::new(band), Arc::new(face)]))
 }
-fn output_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage) -> Result<Node> {
+fn output_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage, layers: super::ProofLayers) -> Result<Node> {
     let original = doc.node(p.group).ok_or_else(|| issue("Missing source piece."))?;
     let mut n = original.clone();
     let items = n.children_mut().ok_or_else(|| issue("Missing piece children."))?;
     let mut cuts = Vec::new();
-    if stage != Stage::Bleed {
+    if stage != Stage::Bleed && layers.cuts {
         for (i, id) in p.cuts.iter().enumerate() {
             let mut line = doc.node(*id).ok_or_else(|| issue("Missing cut line."))?.clone();
             if let Some(c) = &p.cut {
@@ -526,9 +526,10 @@ fn output_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage) -> 
     }
     items.retain(|n| n.id != p.frame && !p.cuts.contains(&n.id));
     let mut art = Vec::new();
-    if stage != Stage::Cut {
+    if stage != Stage::Cut && layers.artwork {
         if let Some(b) = &p.bleed {
-            art.push(Arc::new(artwork(doc, out, p, items, b)?))
+            let face = if layers.bleed { artwork(doc, out, p, items, b)? } else { clip(out, &print_edge(doc, p)?, items.to_vec()) };
+            art.push(Arc::new(face))
         } else {
             art.push(Arc::new(clip(out, path(doc, p.frame)?, std::mem::take(items))))
         }
@@ -538,10 +539,11 @@ fn output_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage) -> 
     n.set_clips(false);
     Ok(n)
 }
-fn checked_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage) -> Result<Node> {
-    output_piece(doc, out, p, stage).map_err(|e| issue(&format!("{}: {e}", doc.node(p.group).and_then(|n| n.name.as_deref()).unwrap_or("Piece"))))
+fn checked_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage, layers: super::ProofLayers) -> Result<Node> {
+    output_piece(doc, out, p, stage, layers)
+        .map_err(|e| issue(&format!("{}: {e}", doc.node(p.group).and_then(|n| n.name.as_deref()).unwrap_or("Piece"))))
 }
-pub(super) fn drawing(doc: &Document, mut out: Document, r: &Recipe, layer: NodeId, stage: Stage) -> Result<Document> {
+pub(super) fn drawing(doc: &Document, mut out: Document, r: &Recipe, layer: NodeId, stage: Stage, layers: super::ProofLayers) -> Result<Document> {
     let mut nodes = Vec::new();
     let planned = if stage == Stage::Nest { r.roll.as_ref().map(|roll| layout(doc, r, roll)).transpose()? } else { None };
     if let (Some(layout), Some(roll)) = (&planned, &r.roll) {
@@ -552,7 +554,7 @@ pub(super) fn drawing(doc: &Document, mut out: Document, r: &Recipe, layer: Node
         if planned.as_ref().is_some_and(|l| !l.copies.iter().any(|c| c.group == p.group)) {
             continue;
         }
-        let n = checked_piece(doc, &mut out, p, stage)?;
+        let n = checked_piece(doc, &mut out, p, stage, layers)?;
         if let Some(l) = &planned {
             for c in l.copies.iter().filter(|c| c.group == p.group) {
                 let mut inst = out.reid(&n);

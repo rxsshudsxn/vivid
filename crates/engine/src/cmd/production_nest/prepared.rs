@@ -180,15 +180,30 @@ pub fn drawing(doc: &Document, stage: Stage) -> Result<Document> {
     if stage == Stage::Nest && !r.has_sheet() {
         return Err(issue("Re-nest the pieces to check clearances after changing print settings."));
     }
-    project(doc, &r, stage)
+    project(doc, &r, stage, ProofLayers::ALL)
 }
 
 /// The single Output canvas combines print and cut at the current production positions.
 pub fn output_drawing(doc: &Document, r: &Recipe) -> Result<Document> {
-    project(doc, r, Stage::Nest)
+    output_preview(doc, r, ProofLayers::ALL)
 }
 
-fn project(doc: &Document, r: &Recipe, stage: Stage) -> Result<Document> {
+/// Display filters on a sheet proof. Stock and placements always use the saved recipe.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ProofLayers {
+    pub artwork: bool,
+    pub cuts: bool,
+    pub bleed: bool,
+}
+impl ProofLayers {
+    pub const ALL: Self = Self { artwork: true, cuts: true, bleed: true };
+}
+
+pub fn output_preview(doc: &Document, r: &Recipe, layers: ProofLayers) -> Result<Document> {
+    project(doc, r, Stage::Nest, layers)
+}
+
+fn project(doc: &Document, r: &Recipe, stage: Stage, layers: ProofLayers) -> Result<Document> {
     let layer = validate(doc, r)?;
     let mut out = doc.clone();
     out.artboards.retain(|b| b.id == r.artboard);
@@ -197,7 +212,7 @@ fn project(doc: &Document, r: &Recipe, stage: Stage) -> Result<Document> {
         out.artboards[0].color = None;
     }
     if r.version == 2 {
-        return tools::drawing(doc, out, r, layer, stage);
+        return tools::drawing(doc, out, r, layer, stage, layers);
     }
     let mut pieces = Vec::with_capacity(r.pieces.len());
     for p in &r.pieces {
@@ -206,6 +221,10 @@ fn project(doc: &Document, r: &Recipe, stage: Stage) -> Result<Document> {
         match stage {
             Stage::Nest => {
                 let b = bounds(doc, p)?;
+                if layers != ProofLayers::ALL {
+                    let children = node.children_mut().ok_or_else(|| issue("The source piece must be a group."))?;
+                    children.retain(|n| n.id == p.frame || if p.cuts.contains(&n.id) { layers.cuts } else { layers.artwork });
+                }
                 node.transform(Affine::translate((p.at[0] - b.x0, p.at[1] - b.y0)), false);
             }
             Stage::Cut | Stage::Bleed => {
