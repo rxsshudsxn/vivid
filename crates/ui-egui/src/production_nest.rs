@@ -5,7 +5,6 @@ use craft::ui::buttons::Button;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Props as _, Show as _};
 use craft::ui::display::Text;
-use craft::ui::text::NumberField;
 use egui::{Context, Ui};
 use serde_json::{Value, json};
 use std::sync::{Arc, OnceLock, Weak};
@@ -95,12 +94,7 @@ fn setting(ui: &mut Ui, key: &str, label: &'static str, value: f64, max: f64) ->
         "widthMm" | "heightMm" => (0.001, "mm"),
         _ => (0., "mm"),
     };
-    let new = ui
-        .horizontal(|ui| {
-            Text::new(label).show(ui);
-            NumberField::new(label, Bind::given(Some(value))).unit(unit).range(min..=max).show(ui).events.committed().copied().flatten()
-        })
-        .inner?;
+    let new = crate::output::measurement(ui, label, value, unit, min..=max)?;
     (new != value).then(|| if key == "quantity" { json!(new.round() as u32) } else { json!(new) })
 }
 

@@ -1,0 +1,14 @@
+{
+  "all": {
+    "radius.button": 5,
+    "radius.control": 5,
+    "radius.surface": 7,
+    "radius.window": 9
+  },
+  "compact": {
+    "size.bar.title": 34,
+    "size.bar.status": 26,
+    "size.bar.tab": 28,
+    "typography.heading.size": 16
+  }
+}

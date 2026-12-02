@@ -156,7 +156,7 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
     let mut home = menus::home_showing(app);
     let before = home;
     // The title bar's Home has no rule after it, as an options bar's `BarHome` does.
-    ToggleButton::new(tl!("Home"), Bind::bound(&mut home)).icon(IconSpec::svg(IconId::new("home"))).icon_only().show(ui);
+    let home_button = ToggleButton::new(tl!("Home"), Bind::bound(&mut home)).icon(IconSpec::svg(IconId::new("home"))).icon_only().show(ui);
     if home != before {
         app.run("app.home", json!({})).ok();
     }
@@ -174,7 +174,7 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
                 }
             }
         }
-        crate::workspaces::mode_switch(app, ui);
+        crate::workspaces::mode_switch(app, ui, home_button.response.rect.center().y);
     }
     // With the macOS menu bar the menus are at the top of the screen instead.
     if app.services.native_menu.is_none() && MenuBarUi::new(&app.menus.laid).show(ui).opened {

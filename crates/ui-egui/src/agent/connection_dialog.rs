@@ -1,6 +1,10 @@
 //! Local setup for the current drawing window. Registration and live presence are separate states.
 use super::{AgentClient, Value, VectorcraftApp, WindowHost};
-use crate::theme::Brightness;
+use craft::ui::{
+    buttons::Button,
+    contract::{Props as _, Show as _},
+    style::Variant,
+};
 
 #[derive(Default)]
 pub(super) struct Dialog {
@@ -120,7 +124,7 @@ fn connect(app: &mut VectorcraftApp, ui: &mut egui::Ui, client: AgentClient, per
     ui.label(hint);
     let can_start = app.channel.is_none();
     let ready = personal && !app.agent.starting && !app.agent.registering && (app.agent.setup.is_some() || can_start);
-    if ui.add_enabled(ready, egui::Button::new(label).min_size(egui::vec2(0., 30.))).clicked() {
+    if Button::new(label).variant(Variant::PRIMARY).enabled(ready).show(ui).clicked() {
         if can_start {
             start_sharing(app);
         }
@@ -185,23 +189,14 @@ fn instructions(app: &mut VectorcraftApp, ui: &mut egui::Ui, personal: bool) {
 
 pub(super) fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
     let width = (ctx.content_rect().width() - 60.0).clamp(160.0, 700.0);
-    let dark = matches!(Brightness::parse(&app.session.prefs.ui_brightness), Some(Brightness::Dark | Brightness::MediumDark));
-    let mut style = (*ctx.style_of(if dark { egui::Theme::Dark } else { egui::Theme::Light })).clone();
     let env = craft::ui::runtime::env::Env::of_root(ctx);
     let cx = craft::ui::style::StyleCx::of_env(ctx, &env);
     let colors = &env.tokens.color;
     let divider = egui::Stroke::new(1.0, cx.color(colors.line.divider).egui());
-    style.visuals.selection.bg_fill = cx.color(colors.state.selected).egui();
-    style.visuals.selection.stroke.color = cx.color(colors.text.normal).egui();
-    style.visuals.widgets.active.bg_stroke.color = cx.color(colors.accent.solid).egui();
-    style.visuals.window_fill = cx.color(colors.surface.panel).egui();
-    style.spacing.item_spacing = egui::vec2(10.0, 7.0);
-    style.spacing.button_padding = egui::vec2(10.0, 5.0);
-    let frame = egui::Frame::window(&style).inner_margin(22).corner_radius(12);
+    let frame = egui::Frame::window(&ctx.global_style()).inner_margin(env.tokens.space.pad.roomy);
     let modal = egui::Modal::new(egui::Id::unique("vivid.agent.connect")).frame(frame).show(ctx, |ui| {
-        ui.set_style(style);
         ui.set_width(width);
-        ui.heading(egui::RichText::new(tl!("Connect an agent")).size(22.0));
+        ui.heading(tl!("Connect an agent"));
         ui.add_space(6.0);
         ui.separator();
         let personal = !WindowHost::of(ctx).injected_pass() && !app.ui.answering_control;

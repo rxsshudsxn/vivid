@@ -7,7 +7,7 @@ Vivid uses the existing egui shell and Craft theme resolver. The [Vivid Studio t
 | Paper | `#F7F6F3` | Default panel and toolbar surface, reversed wordmark on dark |
 | Charcoal | `#0F0F10` | Primary text, dark surround, icon tile |
 | Signal Pink | `#FF2D8A` | Terminal dot, brand detail and accent seed |
-| Mist | `#E6E5E8` | Light canvas surround, hover and dividers |
+| Mist | `#E6E5E8` | Light canvas surround and dividers |
 | Stone | `#B9B8BF` | Neutral border and muted text on dark |
 
 Use a deeper pink for small active controls on Paper. Use Charcoal for primary text and a separate darker neutral for secondary text. Show selection with a pressed surface or outline and the selected accessibility state. Retain egui’s keyboard focus ring independent of selection. The inherited status tokens distinguish warnings, errors and successful operations with a label or icon. Production cut paths, spot inks, separation names and artwork colour belong to the document model.
@@ -15,8 +15,8 @@ Use a deeper pink for small active controls on Paper. Use Charcoal for primary t
 | Component | Foundation |
 | --- | --- |
 | Type | Use the inherited licensed UI sans, semibold for headings and monospace for numeric diagnostics. Source Sans 3, Inter and JetBrains Mono are credited upstream. Wordmark lettering is outlined. Retain UI scaling and the platform fallback. |
-| Spacing | Use shared density and scaling tokens. Use 4 pt within a related control, 8 pt between controls and 16 pt between sections as layout guidance for future changes. |
-| Borders and radii | Use a single thin divider between adjacent panels. Buttons retain the 4 pt app radius. Preserve field and popover radii from the platform theme. |
+| Spacing | Use shared density and scaling tokens. Compact forms use 4 pt between inline items, 8 pt between controls and 12 pt between sections. |
+| Borders and radii | Use a single thin divider between adjacent panels. Buttons and fields use 5 pt corners. Menus use 7 pt and floating windows use 9 pt. |
 | Buttons and inputs | Prefer one visible primary action. Pair toggle colour with pressed state. Keep translated field names, tab order and numeric scrubbing from the existing widgets. |
 | Toolbars and panels | Use surface and divider tokens. Keep tools in their existing groups and preserve the keyboard path to each command. Use existing symbol sizes and density settings, typically 16 pt artwork on a larger hit target. |
 | Agent connection | Place the outlined plug button **Connect Agent** at the far right of both macOS workspaces, after command search. Open a centred dialog with a five-client selector and three steps covering desktop availability, client setup and two copyable read-only prompts. Lead with **Add to Codex** or the selected client’s equivalent. **Manual setup** and optional **File access…** sit below the primary action. **Other** shows its configuration directly. The toolbar reads **Agent Ready** while any authenticated MCP client is present and returns to **Connect Agent** on disconnect. The panel names the active drawing and distinguishes **Disconnected**, **Waiting for a client** and an attached client. A supported path move shows the object name and both positions with actions to select it and undo the move. |
@@ -33,3 +33,16 @@ Design starts with six tools for selection, direct selection, paths, shapes, tex
 **Artwork outline** beside Home reveals a left-hand artboard selector and the Layers tree. Selecting an object reveals its containing hierarchy. The title-bar search becomes an icon on narrower windows. Rendering timings are available through **Help → Copy Troubleshooting Info**.
 
 Output uses the same docked tool rail as Design for Selection, Hand and Zoom. Fit to view and Sheet sit below them. The 310 pt inspector opens on the production tools and also offers Sheet and Separations. Sheet gives the physical stock dimensions. For roll stock, editing the width re-nests all placed pieces and the resulting length is read-only. Design uses Artboard for the editable drawing surface. Both workspaces retain their own panel arrangements. Window gives access to the full panel list.
+
+
+## macOS control conventions
+
+The app resolves the user's appearance and density once in Craft. The app sizes file sets the compact title, document tab and status bars to 34, 28 and 26 pt and the compact heading to 16 pt. Compact control heights stay at 24 and 20 pt so the double-column tool rail and contextual options bar fit all their actions. Comfortable density retains the shared size preset. Both use the same corner system. Existing fonts, international fallback, glyphs and keyboard symbols stay in the platform stack.
+
+Design and Output share one neutral segmented track on the toolbar midline. A tinted face marks the selected workspace. The keyboard focus outline follows the focused segment. Search collapses to its icon in narrow Vivid windows. The Sheet size action uses quiet styling in the status bar.
+
+Use a solid primary button for applying the selected production tool or adding the chosen agent. Use a neutral filled button for secondary actions, a quiet button for utilities, and the destructive variant for removing a prepared kit sheet. A surface change under the pointer, a pressed fill, a focus outline and the accessible selection state communicate different interactions. Invalid fields and findings retain their message and severity.
+
+New production measurement rows use the labelled Field and NumberField pair. Align the editable value and its unit at the trailing edge, and keep the full accessible label when space requires the visible label to elide. Design, Preflight and export use their existing Craft form models. Menu, dialog and floating elevation come from Craft. App-owned egui surfaces consume the same resolved palette, role sizes, elevation and spacing. Drawing previews, swatches and printed colours remain authored document content.
+
+The surface inventory records each implementation and its review status. [macOS coverage](milestones/MACOS_UI_SURFACES.md)

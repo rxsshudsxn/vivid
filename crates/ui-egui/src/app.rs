@@ -608,6 +608,7 @@ impl VectorcraftApp {
     /// [`Self::ui`]'s work, inside its guard: the window's shell with its bars and the panels and
     /// canvas, then the windows, dialogs and messages over them.
     fn ui_frame(&mut self, ui: &mut egui::Ui) {
+        crate::theme::install(ui, &self.session.prefs);
         let ctx = ui.ctx().clone();
         // A copy made by injected input is not the user's: the clipboard keeps it inside the app.
         self.clipboard.set_synthetic(WindowHost::of(&ctx).injected_pass());

@@ -372,7 +372,7 @@ pub(crate) fn vivid_active(ui: &UiState) -> bool {
     is_vivid(&ui.workspaces.set.current)
 }
 
-pub(crate) fn mode_switch(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
+pub(crate) fn mode_switch(app: &mut VectorcraftApp, ui: &mut egui::Ui, row_center: f32) {
     use craft::behavior::Mixed;
     use craft::ui::choice::Segmented;
     use craft::ui::contract::{Bind, Entry, Show as _};
@@ -381,11 +381,22 @@ pub(crate) fn mode_switch(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
     let mut switch = Segmented::new(tl!("Workspace"), Bind::given(current), &entries);
     let size = switch.measure_in(ui, craft::behavior::Proposal::Ideal);
     let gap = ui.available_rect_before_wrap();
-    let (_, slot) = ui.allocate_space(size);
+    ui.allocate_space(size);
     // Centre against the whole window, even when the two ends of the bar have different widths.
     // Keep the natural control width and move into the free gap on a narrow window.
     let left = (ui.ctx().content_rect().center().x - size.x / 2.0).clamp(gap.left(), (gap.right() - size.x).max(gap.left()));
-    let response = switch.show_at(ui, egui::Rect::from_min_size(egui::pos2(left, slot.top()), size));
+    let rect = egui::Rect::from_min_size(egui::pos2(left, row_center - size.y / 2.0), size);
+    let env = craft::ui::runtime::env::Env::of(ui);
+    let cx = craft::ui::style::StyleCx::of_env(ui.ctx(), &env);
+    let tokens = &env.tokens;
+    ui.painter().rect(
+        rect,
+        tokens.shape.radius.control,
+        cx.color(tokens.color.surface.control).egui(),
+        (tokens.stroke.thin, cx.color(tokens.color.line.border).egui()),
+        egui::StrokeKind::Inside,
+    );
+    let response = switch.show_at(ui, rect);
     if let Some(id) = response.value() {
         crate::menus::invoke(app, "window.workspace", json!({"name": id}));
     }
@@ -844,7 +855,7 @@ mod tests {
         use crate::tests::panel_harness::Panel;
         let mut app = app();
         app.ui = fresh_desktop_ui();
-        let mut panel = Panel::new(app, mode_switch);
+        let mut panel = Panel::new(app, |app, ui| mode_switch(app, ui, ui.cursor().top() + 16.0));
         panel.click("Output");
         assert_eq!(panel.app().ui.workspaces.set.current, OUTPUT);
         panel.focus("Output");

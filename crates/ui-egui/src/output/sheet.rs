@@ -4,7 +4,6 @@ use craft::behavior::{IconId, kurbo::Size};
 use craft::ui::buttons::IconButton;
 use craft::ui::canvas::{ViewCommands, ViewRequest};
 use craft::ui::contract::Props as _;
-use craft::ui::text::NumberField;
 use vectorcraft_doc::Unit;
 use vectorcraft_engine::cmd::production_nest as nest;
 
@@ -62,20 +61,15 @@ pub(crate) fn sheet_panel(app: &mut VectorcraftApp, ui: &mut Ui) {
         if let Some(Ok(p)) = job.result.get()
             && let Some(roll) = &p.recipe.roll
         {
-            ui.horizontal(|ui| {
-                let label = tl!("Stock width");
-                Text::new(label).show(ui);
-                let field = NumberField::new(label, Bind::given(Some(roll.width_mm))).unit("mm").range(1.0..=100000.0).show(ui);
-                if let Some(width) = field.events.committed().copied().flatten()
-                    && width != roll.width_mm
-                {
-                    let mut resized = roll.clone();
-                    resized.width_mm = width;
-                    if let Err(e) = app.run("nest.repack", json!(resized)) {
-                        app.status(e);
-                    }
+            if let Some(width) = super::measurement(ui, tl!("Stock width"), roll.width_mm, "mm", 1.0..=100000.0)
+                && width != roll.width_mm
+            {
+                let mut resized = roll.clone();
+                resized.width_mm = width;
+                if let Err(e) = app.run("nest.repack", json!(resized)) {
+                    app.status(e);
                 }
-            });
+            }
             Text::new(format!("{} · {} mm", tl!("Nested length"), display_mm(size.height))).show(ui);
         }
     } else if let Ok(Some(s)) = nest::settings(&st.doc) {

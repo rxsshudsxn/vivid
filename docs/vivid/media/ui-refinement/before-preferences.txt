@@ -1,0 +1,187 @@
+AXApplication Vivid
+AXWindow Preferences
+AXButton
+AXButton
+AXGroup
+AXButton
+AXWindow Gradient
+AXWindow *Untitled-1 — Vivid (Safe Mode)
+AXGroup
+AXGroup Window
+AXGroup
+AXGroup
+AXGroup Title Bar
+AXImage Vivid
+AXCheckBox Home
+AXCheckBox Artwork outline
+AXRadioGroup Workspace
+AXRadioButton Design
+AXRadioButton Output
+AXButton Search commands
+AXStaticText Search Commands…
+AXButton Safe Mode
+AXButton Connect Agent
+AXGroup Status
+AXGroup Status Bar
+AXGroup
+AXIncrementor Zoom
+AXGroup
+AXPopUpButton Rotation
+AXButton First Artboard
+AXButton Previous Artboard
+AXGroup
+AXPopUpButton Artboard
+AXButton Next Artboard
+AXButton Last Artboard
+AXStaticText Selection
+AXButton Show
+AXStaticText fonts that aren't available are drawn in the fallback font, Source Sans 3: Vivid review missing family (install them, or replace them with Find Font)
+AXGroup
+AXGroup Document
+AXGroup Dock
+AXGroup Panels
+AXUnknown
+AXGroup Document Tabs
+AXTabGroup Documents
+AXRadioButton Studio production sheet with a long document title for narrow tabs.vivid, modified
+AXButton Close Studio production sheet with a long document title for narrow tabs.vivid
+AXRadioButton Untitled-1 @ 191 % (RGB/Preview), modified
+AXButton Close Untitled-1 @ 191 % (RGB/Preview)
+AXUnknown
+AXGroup Document
+AXImage Document
+AXGroup Artboards
+AXGroup Ruler guides
+AXGroup Bounding box
+AXGroup Shape widgets
+AXGroup
+AXGroup Scroll
+AXScrollBar Horizontal scroll bar
+AXScrollBar Vertical scroll bar
+AXImage Artwork
+AXGroup Panels
+AXSplitter Resize panels
+AXButton Show in two columns
+AXButton Move panel column
+AXToolbar Tools
+AXCheckBox Selection Tool
+AXCheckBox Direct Selection Tool
+AXButton Direct Selection Tool
+AXCheckBox Pen Tool
+AXButton Pen Tool
+AXCheckBox Rectangle Tool
+AXButton Rectangle Tool
+AXCheckBox Type Tool
+AXCheckBox Hand Tool
+AXButton More tools
+AXGroup Fill and Stroke
+AXRadioButton Fill and Stroke
+AXRadioButton Fill and Stroke
+AXButton Default Fill and Stroke
+AXButton Swap Fill and Stroke
+AXColorWell Color (, or Shift+,)
+AXColorWell Gradient (. or Shift+.)
+AXColorWell None (/)
+AXCheckBox Draw Normal (Shift+D)
+AXButton Change Screen Mode (F)
+AXButton Tools
+AXGroup Panels
+AXSplitter Resize panels
+AXButton Collapse column to icons
+AXButton Move panel column
+AXGroup Properties
+AXButton Move tab group
+AXButton Panel Menu
+AXTabGroup Panels
+AXRadioButton Properties
+AXGroup Type
+Heading Type
+AXGroup Transform
+Heading Transform
+AXGroup Transform
+AXRadioGroup Reference point
+AXRadioButton Top left
+AXRadioButton Top
+AXRadioButton Top right
+AXRadioButton Left
+AXRadioButton Center
+AXRadioButton Right
+AXRadioButton Bottom left
+AXRadioButton Bottom
+AXRadioButton Bottom right
+AXGroup
+AXStaticText X position
+AXIncrementor X position
+AXGroup
+AXStaticText Width
+AXIncrementor Width
+AXCheckBox Maintain aspect ratio
+AXGroup
+AXStaticText Y position
+AXIncrementor Y position
+AXGroup
+AXStaticText Height
+AXIncrementor Height
+AXGroup
+AXStaticText Rotate
+AXIncrementor Rotate
+AXButton Presets
+AXButton Flip Along Horizontal Axis
+AXButton Flip Along Vertical Axis
+AXButton More Options
+AXGroup Character
+Heading Character
+AXGroup Character
+AXGroup
+AXPopUpButton Font family
+AXButton Fonts
+AXGroup
+AXPopUpButton Style
+AXGroup
+AXIncrementor Font size
+AXButton Presets
+AXGroup
+AXIncrementor Leading
+AXButton Presets
+AXGroup
+AXStaticText Kerning
+AXIncrementor Kerning
+AXButton Presets
+AXGroup
+AXIncrementor Tracking
+AXButton Presets
+AXGroup Paragraph
+Heading Paragraph
+AXCheckBox Align left
+AXCheckBox Align center
+AXCheckBox Align right
+AXCheckBox Justify with last line aligned left
+AXCheckBox Justify with last line aligned center
+AXCheckBox Justify with last line aligned right
+AXCheckBox Justify all lines
+AXCheckBox More Paragraph options
+AXCheckBox Align Top
+AXCheckBox Align Center
+AXCheckBox Align Bottom
+AXCheckBox Justify Vertically
+AXStaticText Hyphenate
+AXCheckBox Hyphenate
+AXStaticText Dynamic Text
+AXCheckBox Dynamic Text
+AXGroup Appearance
+Heading Appearance
+AXColorWell Fill
+AXStaticText Fill
+AXColorWell Stroke
+AXGroup Stroke
+AXLink Stroke
+AXIncrementor Weight
+AXButton Presets
+AXButton More properties
+AXGroup Artwork outline
+AXGroup
+AXButton
+AXButton
+AXGroup
+AXGroup
+AXButton

@@ -152,9 +152,10 @@ pub fn vivid_theme() -> Option<Arc<craft::theme::ThemeDef>> {
     THEME.clone()
 }
 
-/// The app's sizes over the framework's size sets (`sizes.json`): push buttons have the app's 4-point corners
-/// where the sets give pills.
-const SIZES: &[u8] = br#"{"all": {"radius.button": 4}}"#;
+/// Desktop control proportions on top of the active Craft density.
+const SIZES: &[u8] = include_bytes!("../../../assets/vivid/sizes.json");
+mod egui_style;
+pub(crate) use egui_style::install;
 
 /// The app's sizes ([`SIZES`]) as one shared value: the token cache tells a change of sizes by its pointer, so a
 /// new value each frame would resolve the tokens again each frame.

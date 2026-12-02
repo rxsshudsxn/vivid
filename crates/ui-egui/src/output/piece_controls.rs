@@ -2,7 +2,7 @@ use super::*;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::Props as _;
 use craft::ui::pickers::Select;
-use craft::ui::text::{NumberField, TextField};
+use craft::ui::{form::Field, style::Variant, text::TextField};
 use prepared::tools::{Bleed, Cut, Method, Roll};
 use std::collections::BTreeSet;
 use vectorcraft_doc::NodeId;
@@ -41,13 +41,9 @@ impl Draft {
     }
 }
 fn number(ui: &mut Ui, label: &'static str, value: &mut f64, unit: &'static str, min: f64, max: f64) {
-    ui.horizontal(|ui| {
-        Text::new(label).show(ui);
-        if let Some(v) = NumberField::new(label, Bind::given(Some(*value))).unit(unit).range(min..=max).show(ui).events.committed().copied().flatten()
-        {
-            *value = v;
-        }
-    });
+    if let Some(v) = super::measurement(ui, label, *value, unit, min..=max) {
+        *value = v;
+    }
 }
 fn flag(ui: &mut Ui, label: &'static str, value: &mut bool) {
     if let Some(v) = Checkbox::new(Bind::given(*value)).label(label.to_owned()).show(ui).events.landed() {
@@ -55,8 +51,9 @@ fn flag(ui: &mut Ui, label: &'static str, value: &mut bool) {
     }
 }
 fn text_field(ui: &mut Ui, label: &'static str, value: &mut String) {
-    Text::new(label).show(ui);
-    TextField::new(label, Bind::bound(value)).show(ui);
+    Field::new(label).show(ui, |ui, _| {
+        TextField::new(label, Bind::bound(value)).show(ui);
+    });
 }
 fn draft(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, r: &prepared::Recipe) -> (egui::Id, Draft) {
     let key = egui::Id::unique(("piece-tool-draft", app.session.active().map(|s| s.uid)));
@@ -169,7 +166,7 @@ pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, r
             }
             if stage == Stage::Nest
                 && r.has_sheet()
-                && Button::new(tl!("Remove sheet")).show(ui).clicked()
+                && Button::new(tl!("Remove sheet")).variant(Variant::DANGER).show(ui).clicked()
                 && let Err(e) = app.run("nest.remove", json!({}))
             {
                 app.status(e);
@@ -219,7 +216,7 @@ fn tool(app: &mut VectorcraftApp, ui: &mut Ui, d: &mut Draft, stage: Stage) {
         }
     };
     args["groups"] = json!(d.selected);
-    if Button::new(label).enabled(!d.selected.is_empty()).show(ui).clicked() {
+    if Button::new(label).variant(Variant::PRIMARY).enabled(!d.selected.is_empty()).show(ui).clicked() {
         match app.run(cmd, args) {
             Ok(_) => (),
             Err(e) => app.status(e),

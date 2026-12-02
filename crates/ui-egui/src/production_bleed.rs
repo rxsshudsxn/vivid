@@ -4,7 +4,6 @@ use craft::ui::buttons::Button;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Props as _, Show as _};
 use craft::ui::display::Text;
-use craft::ui::text::NumberField;
 use egui::{Context, Ui};
 use serde_json::json;
 use std::sync::{Arc, OnceLock, Weak};
@@ -91,13 +90,7 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
         }
         return;
     }
-    let field = NumberField::new(tl!("Bleed distance"), Bind::given(Some(mm))).unit("mm").range(0.0..=f64::MAX);
-    let value = ui
-        .horizontal(|ui| {
-            Text::new(tl!("Bleed distance")).show(ui);
-            field.show(ui).events.committed().copied().flatten()
-        })
-        .inner;
+    let value = crate::output::measurement(ui, tl!("Bleed distance"), mm, "mm", 0.0..=f64::MAX);
     if let Some(value) = value
         && value != mm
     {

@@ -95,7 +95,7 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
                 Ok(None) => tl!("No sheet").to_owned(),
                 Err(_) => tl!("Sheet").to_owned(),
             };
-            open_sheet = Button::new(label).show(ui).clicked();
+            open_sheet = Button::new(label).variant(craft::ui::style::Variant::GHOST).tooltip(tl!("Sheet size")).show(ui).clicked();
         } else {
             for (icon, to, tip, enabled) in
                 [("chevrons_left", "first", tl!("First Artboard"), cur > 0), ("chevron_left", "previous", tl!("Previous Artboard"), cur > 0)]

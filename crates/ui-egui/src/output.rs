@@ -16,6 +16,16 @@ use std::sync::{Arc, OnceLock, Weak};
 use vectorcraft_doc::{Document, cancel};
 use vectorcraft_engine::cmd::production_nest::prepared::{self, Stage};
 
+/// The same labelled, scrubbable measurement row for prepared kits and individual panels.
+pub(crate) fn measurement(ui: &mut Ui, label: &'static str, value: f64, unit: &'static str, range: std::ops::RangeInclusive<f64>) -> Option<f64> {
+    use craft::ui::{contract::FieldLayout, form::Field, text::NumberField};
+    let mut committed = None;
+    Field::new(label).layout(FieldLayout::Line).show(ui, |ui, _| {
+        committed = NumberField::new(label, Bind::given(Some(value))).unit(unit).range(range.clone()).show(ui).events.committed().copied().flatten();
+    });
+    committed
+}
+
 pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     let Some(doc) = app.session.active().map(|st| st.doc.clone()) else {
         return;
