@@ -185,7 +185,7 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     }
 }
 
-pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
+pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
     if app.ui.workspaces.set.current != crate::workspaces::OUTPUT {
         return false;
     }
@@ -229,26 +229,17 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
     for (group, missing) in layout.missing() {
         Text::new(format!("{} {} · {} {}", tl!("Panel"), group, missing, tl!("copies do not fit on this sheet."))).show(ui);
     }
-    let area = ui.available_rect_before_wrap().shrink(12.);
-    if !area.is_positive() {
-        return true;
-    }
-    let scale = (area.width() / stock.width_mm as f32).min(area.height() / stock.height_mm as f32);
-    let rect = egui::Rect::from_center_size(area.center(), scale * egui::vec2(stock.width_mm as f32, stock.height_mm as f32));
-    ui.painter().rect_filled(rect, 0., egui::Color32::WHITE);
-    ui.painter().rect_stroke(rect, 0., ui.visuals().widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
-    let scale = scale as f64 / Unit::Millimeters.points();
+    let pt = Unit::Millimeters.points();
+    let stock = vectorcraft_geom::Rect::new(0., 0., stock.width_mm * pt, stock.height_mm * pt);
+    let mut hits = Vec::new();
+    let mut textures = Vec::new();
     for copy in &layout.copies {
-        let b = copy.bounds;
-        let target = egui::Rect::from_min_size(
-            rect.min + egui::vec2((b.x0 * scale) as f32, (b.y0 * scale) as f32),
-            egui::vec2((b.width() * scale) as f32, (b.height() * scale) as f32),
-        );
-        ui.put(
-            target,
-            egui::Image::new(&p.textures[copy.panel]).fit_to_exact_size(target.size()).alt_text(format!("{} {}", tl!("Linked copy"), copy.copy)),
-        );
+        let panel = &layout.panels[copy.panel];
+        let offset = copy.bounds.origin() - panel.bounds.origin();
+        hits.push((panel.group, panel.trim.transformed(vectorcraft_geom::Affine::translate(offset)).to_bezpath()));
+        textures.push((p.textures[copy.panel].clone(), copy.bounds));
     }
+    crate::output::viewport::legacy(app, ui, stock, &hits, &textures);
     true
 }
 

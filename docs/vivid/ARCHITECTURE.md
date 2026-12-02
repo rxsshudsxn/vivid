@@ -47,3 +47,9 @@ For example, a Nest request from any interface should follow this path.
 4. The engine commits accepted placements as one undoable operation. The renderer and exporter consume the same document result. Recovery preserves committed links and settings.
 
 Inspect existing [cancellation](../../crates/doc/src/cancel.rs), session history and host worker paths before introducing new job machinery. Keep expensive agent commands, geometry, export and file work off the UI thread. The job API, schema fields and nesting algorithm remain design choices for their respective milestones.
+
+## Output selection and linked colours
+
+The Output canvas resolves each transformed picking outline back to its source group ID. Its camera uses the Design canvas navigation host and stores the Design view while a sheet is visible. The inspector uses source IDs for Cut, Bleed, Nest and colour replacement.
+
+`output.colors` reads model-aware paint identities from the selected artwork. Embedded pixel colours are requested separately. `output.replaceColor` prepares a replacement from an immutable document snapshot and commits the result through session history. Editable source groups retain their IDs and positions. Changed images use new content-addressed blobs so other pieces can continue using the original. The prepared-piece command excludes the frame and registered cutter paths.

@@ -1,5 +1,8 @@
 //! One production canvas and independent tool sections for the active document.
+mod palette;
 mod piece_controls;
+pub(crate) use piece_controls::select_all;
+pub(crate) mod viewport;
 use crate::VectorcraftApp;
 use craft::ui::buttons::Button;
 use craft::ui::contract::{Bind, Entry, Show as _, ShowContainer as _};
@@ -23,6 +26,16 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
             }
         }
         return;
+    }
+    let groups: std::collections::BTreeSet<_> = app.session.active().into_iter().flat_map(|st| st.selection.objects.iter().copied()).collect();
+    if !groups.is_empty() {
+        let names = groups
+            .iter()
+            .filter_map(|id| doc.node(*id))
+            .map(|n| n.name.clone().unwrap_or_else(|| format!("{} {}", tl!("Object"), n.id)))
+            .collect::<Vec<_>>();
+        Text::new(names.join(", ")).show(ui);
+        palette::show(app, ui, &doc, &groups);
     }
     let linked = vectorcraft_engine::cmd::production_cut::clipping_link(&doc).unwrap_or(false);
     Section::new(tl!("Cut")).show(ui, |ui, _| {
@@ -54,6 +67,7 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
 }
 
 struct Proof {
+    drawing: Arc<Document>,
     texture: egui::TextureHandle,
     bounds: vectorcraft_geom::Rect,
     recipe: prepared::Recipe,
@@ -90,6 +104,7 @@ fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
                     cancel::check().map_err(|e| e.to_string())?;
                     let hits = prepared::tools::silhouettes(&source, &recipe, Stage::Nest).map_err(|e| e.to_string())?;
                     Ok(Proof {
+                        drawing: Arc::new(proof),
                         texture: ctx.load_texture("Output proof", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR),
                         bounds: b,
                         recipe,
@@ -105,7 +120,7 @@ fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
     job
 }
 
-pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
+pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
     let Some(st) = app.session.active() else {
         return false;
     };
@@ -122,8 +137,6 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
     };
     match result {
         Ok(proof) => {
-            use vectorcraft_geom::{Point, Shape};
-            let texture = &proof.texture;
             if proof.recipe.has_sheet() {
                 let pt = vectorcraft_doc::Unit::Millimeters.points();
                 Text::new(format!(
@@ -135,47 +148,7 @@ pub(crate) fn canvas(app: &VectorcraftApp, ui: &mut Ui) -> bool {
                 ))
                 .show(ui);
             }
-            let area = ui.available_rect_before_wrap().shrink(8.);
-            if area.is_positive() {
-                let size = texture.size_vec2();
-                let scale = (area.width() / size.x).min(area.height() / size.y);
-                let rect = egui::Rect::from_center_size(area.center(), size * scale);
-                let label = if proof.recipe.has_sheet() { tl!("Nested sheet") } else { tl!("Output artwork") };
-                let response = ui.put(rect, egui::Image::new(texture).fit_to_exact_size(rect.size()).alt_text(label).sense(egui::Sense::click()));
-                let b = proof.bounds;
-                let pick = response.interact_pointer_pos().filter(|_| response.clicked()).map(|pos| {
-                    let pt = Point::new(
-                        b.x0 + f64::from((pos.x - rect.left()) / rect.width()) * b.width(),
-                        b.y0 + f64::from((pos.y - rect.top()) / rect.height()) * b.height(),
-                    );
-                    (
-                        proof.hits.iter().rev().find(|(_, path)| path.contains(pt)).map(|(id, _)| *id),
-                        ui.input(|i| i.modifiers.shift || i.modifiers.command),
-                    )
-                });
-                let selected = piece_controls::canvas_selection(app, ui, &st.doc, &proof.recipe, pick);
-                if selected.len() < proof.recipe.pieces.len() {
-                    let screen = |p: Point| {
-                        egui::pos2(
-                            rect.left() + ((p.x - b.x0) / b.width()) as f32 * rect.width(),
-                            rect.top() + ((p.y - b.y0) / b.height()) as f32 * rect.height(),
-                        )
-                    };
-                    for (_, curve) in proof.hits.iter().filter(|(id, _)| selected.contains(id)) {
-                        let mut line = Vec::new();
-                        vectorcraft_geom::flatten(curve.clone(), b.width() / 2000., |e| match e {
-                            vectorcraft_geom::PathEl::MoveTo(p) | vectorcraft_geom::PathEl::LineTo(p) => line.push(screen(p)),
-                            vectorcraft_geom::PathEl::ClosePath => {
-                                if let Some(&p) = line.first() {
-                                    line.push(p)
-                                }
-                            }
-                            _ => {}
-                        });
-                        ui.painter().add(egui::Shape::line(line, ui.visuals().selection.stroke));
-                    }
-                }
-            }
+            viewport::show(app, ui, proof);
         }
         Err(e) => {
             Text::new(crate::i18n::msg(e)).show(ui);
@@ -219,4 +192,38 @@ pub(crate) fn change(app: &mut VectorcraftApp, stage: Stage, args: &serde_json::
         }
         applied
     })
+}
+
+pub(crate) fn replace_color(app: &mut VectorcraftApp, args: &serde_json::Value) -> Result<serde_json::Value, String> {
+    use vectorcraft_engine::cmd::fileio::progress::{self, Progress};
+    let st = app.session.active().ok_or("Open a drawing first.")?;
+    let uid = st.uid;
+    let source = st.doc.clone();
+    let args = args.clone();
+    let ready = Arc::new(OnceLock::new());
+    let worker = ready.clone();
+    let progress = Progress::new();
+    let task = progress.clone();
+    crate::background::run_with_progress(
+        app,
+        true,
+        tl!("Replace piece colour").into(),
+        Some(uid),
+        Some(progress),
+        move |_| {
+            progress::scope(&task, || {
+                let change = prepared::colors::replacement(&source, &args).map_err(|e| e.to_string())?;
+                let _ = worker.set(change);
+                Ok(serde_json::Value::Null)
+            })
+        },
+        move |app, result| {
+            let result = result.and_then(|_| ready.get().ok_or("Missing colour edit.")?.commit(&mut app.session).map_err(|e| e.to_string()));
+            match &result {
+                Ok(_) => app.status(tl!("Recoloured linked artwork.")),
+                Err(e) => app.status(e.clone()),
+            }
+            result
+        },
+    )
 }

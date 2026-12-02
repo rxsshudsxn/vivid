@@ -1076,6 +1076,10 @@ fn run_ui_part10(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result
             crate::dialogs::open_export_as(app, s("format").as_deref(), p);
             Ok(Value::Null)
         }
+        "select.all" | "select.none" if app.ui.workspaces.set.current == crate::workspaces::OUTPUT => {
+            return crate::output::select_all(app, id == "select.all");
+        }
+        "output.replaceColor" => crate::output::replace_color(app, p),
         "cut.setPieces" => crate::output::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Cut, p),
         "bleed.setPieces" => crate::output::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Bleed, p),
         "nest.repack" => crate::output::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Nest, p),

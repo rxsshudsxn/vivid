@@ -580,3 +580,89 @@ fn mirrored_bleed_stays_outside_the_printed_face_and_stale_settings_are_rejected
     assert!(s.execute("bleed.setPieces", &json!({"groups":[group],"method":"auto","mm":10,"color":"#000000"})).is_err());
     assert!(Arc::ptr_eq(&s.doc().unwrap().doc, &before));
 }
+
+#[test]
+fn output_recolour_changes_the_source_and_copies_preserving_cut_and_undo() {
+    use crate::cmd::production_nest::prepared::{self, Stage};
+    use vectorcraft_doc::NodeId;
+    let (mut s, group, hole) = print_piece();
+    let setup = s.doc().unwrap().doc.clone();
+    let p = &prepared::recipe(&setup).unwrap().pieces[0];
+    let art = setup.node(p.group).unwrap().children().unwrap().iter().find(|n| n.id != p.frame && !p.cuts.contains(&n.id)).unwrap().id;
+    s.execute("paint.setFill", &json!({"ids":[art],"color":"#25CC27"})).unwrap();
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"solid","mm":2,"color":"#00ffff"})).unwrap();
+    s.execute("nest.repack", &json!({"groups":[group],"widthMm":150,"marginMm":3,"gapMm":4,"copies":2,"quarterTurns":false})).unwrap();
+    let other = s.execute("shape.rectangle", &json!({"x":220,"y":20,"width":10,"height":10})).unwrap()["id"].as_u64().unwrap();
+    s.execute("paint.setFill", &json!({"ids":[other],"color":"#25CC27"})).unwrap();
+    let initial = s.doc().unwrap().doc.clone();
+    let old_sheet = prepared::drawing(&initial, Stage::Nest).unwrap();
+    let palette = s.execute("output.colors", &json!({"groups":[group]})).unwrap();
+    let source =
+        palette["colors"].as_array().unwrap().iter().find(|row| row["hex"].as_str().unwrap().eq_ignore_ascii_case("#25cc27")).unwrap()["key"].clone();
+    assert!(!palette["colors"].to_string().contains("CutContour"));
+    s.execute("output.replaceColor", &json!({"groups":[group],"from":source,"to":"#CC2932"})).unwrap();
+    let doc = s.doc().unwrap().doc.clone();
+    assert_ne!(doc.node(art).unwrap().appearance, initial.node(art).unwrap().appearance);
+    assert_eq!(doc.node(hole), initial.node(hole));
+    assert_eq!(doc.node(NodeId(other)), initial.node(NodeId(other)));
+    assert_eq!(doc.artboards, initial.artboards);
+    let sheet = prepared::drawing(&doc, Stage::Nest).unwrap();
+    let groups = |d: &vectorcraft_doc::Document| d.layers[0].children().unwrap().clone();
+    let a = groups(&old_sheet);
+    let b = groups(&sheet);
+    assert_eq!(a.len(), 2);
+    assert!(a.iter().zip(&b).all(|(a, b)| a != b));
+    assert_eq!(prepared::inspect(&initial).unwrap(), prepared::inspect(&doc).unwrap());
+    let reopened = vectorcraft_format::load(&vectorcraft_format::save_file(&doc)).unwrap();
+    assert_eq!(prepared::drawing(&reopened, Stage::Nest).unwrap().layers, sheet.layers);
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.doc().unwrap().doc.layers, initial.layers);
+}
+
+#[test]
+fn output_pixel_replacement_keeps_unselected_shared_images_and_cmyk_samples() {
+    use vectorcraft_doc::{Document, ImageBlob, ImageObject, Node, NodeKind};
+    let mut s = Session::new();
+    s.execute("file.new", &json!({})).unwrap();
+    let (selected, other, key) = s
+        .edit("Place shared pixels", |doc, _| {
+            let inks = vectorcraft_doc::cmyk::Inks::new(2, 1, vec![123, 0, 52, 73, 0, 77, 0, 9]).unwrap();
+            let blob = ImageBlob::cmyk_tiff_at(&inks, Some((165., 165.))).unwrap();
+            let key = blob.content_key();
+            doc.images.insert(key.clone(), blob);
+            let insert = |doc: &mut Document| {
+                let n = Node::new(
+                    doc.alloc_id(),
+                    NodeKind::Image(Box::new(ImageObject {
+                        key: key.clone(),
+                        width: 2,
+                        height: 1,
+                        xf: vectorcraft_geom::Affine::IDENTITY,
+                        link: None,
+                        placement: Default::default(),
+                        pixels: None,
+                    })),
+                );
+                doc.insert(Some(doc.layers[0].id), usize::MAX, n)
+            };
+            Ok((insert(doc)?, insert(doc)?, key))
+        })
+        .unwrap();
+    let p = s.execute("output.colors", &json!({"groups":[selected],"pixels":true})).unwrap();
+    let rows = p["colors"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    s.execute("output.replaceColor", &json!({"groups":[selected],"pixels":true,"from":rows[1]["key"],"to":"#0000FF"})).unwrap();
+    let doc = &s.doc().unwrap().doc;
+    let get = |id| match &doc.node(id).unwrap().kind {
+        NodeKind::Image(im) => Some(&im.key),
+        _ => None,
+    };
+    assert_eq!(get(other), Some(&key));
+    let selected_key = get(selected).unwrap();
+    assert_ne!(selected_key, &key);
+    let new = &doc.images[selected_key];
+    let old = &doc.images[&key];
+    assert_eq!(new.cmyk().unwrap().data[4..], old.cmyk().unwrap().data[4..]);
+    assert_ne!(new.cmyk().unwrap().data[..4], old.cmyk().unwrap().data[..4]);
+    assert_eq!(vectorcraft_doc::ppi::resolution(&new.bytes), vectorcraft_doc::ppi::resolution(&old.bytes));
+}

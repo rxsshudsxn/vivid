@@ -29,6 +29,8 @@ Vivid is a general-purpose vector design application for people who both draw ar
 
 An external agent must be able to discover commands over MCP, identify the active document, inspect artwork, request an edit and observe its result in the desktop app. The same operation through the UI, CLI or MCP must produce equivalent document state and diagnostics. Long-running work must allow cancellation while the canvas remains responsive. Core editing, production, save and export must work locally without a mandatory account or subscription.
 
+Output uses a single canvas for piece selection, drag selection, pan and zoom. Its inspector identifies the selected pieces and their artwork colours. Changing a colour on a selected piece edits its Design source and all linked copies as one undoable operation.
+
 ## Reference boundaries
 
 VectorCraft supplies the licensed implementation. Paper.design informs the intended simplicity of interaction and agent connection. Adobe Illustrator provides a reference for the breadth of professional editing. Subtle informs the agent-native desktop approach. OUTPUT supplies only the conceptual vocabulary of Cut, Bleed and Nest. Implement these features in Rust from Vivid’s requirements. Keep proprietary code, assets, wording and branding out of the product and follow the clean-room rules in [AGENTS.md](../../AGENTS.md).

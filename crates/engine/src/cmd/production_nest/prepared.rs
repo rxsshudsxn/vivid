@@ -1,5 +1,6 @@
 //! Output placements for already prepared, clipped print-and-cut groups.
 //! Only identities and stock positions are saved. Artwork stays on its Design artboard.
+pub mod colors;
 pub mod tools;
 use super::{LIMIT, Result, Session, cut, issue};
 use serde::{Deserialize, Serialize};

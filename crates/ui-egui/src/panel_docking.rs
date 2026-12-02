@@ -1183,7 +1183,7 @@ impl Specs {
         if self.output_workspace {
             match panel {
                 "separations" => return tl!("Separations").to_string(),
-                "preflight" => return tl!("Preflight").to_string(),
+                "preflight" => return tl!("Output inspector").to_string(),
                 _ => {}
             }
         }

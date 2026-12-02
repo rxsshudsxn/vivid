@@ -1124,6 +1124,11 @@ fn colors_json(used: &[Used], with_color: bool) -> Vec<Value> {
         .collect()
 }
 
+/// Process and named vector colours used by the supplied artwork roots.
+pub(crate) fn artwork_palette(doc: &Document, roots: &[NodeId]) -> Vec<Value> {
+    colors_json(&used_colors(doc, roots, None), true)
+}
+
 fn colors(s: &mut Session, p: &Value) -> Result<Value> {
     let (ids, only) = scope_ids(s, p, "recolor.colors")?;
     let st = s.doc()?;

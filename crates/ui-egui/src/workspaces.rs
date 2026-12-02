@@ -306,7 +306,7 @@ fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
             let layout = if id == DESIGN {
                 crate::panel_docking::inspector_workspace(&[(&["properties"], None)], 240.0, true)
             } else {
-                crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["preflight", "separations"], None)], 310.0, false)
+                crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, false)
             };
             NamedWorkspace::new(id, mode_name(label, saved), layout)
         })
@@ -318,6 +318,7 @@ fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
 /// Update only saved copies of the two original factory layouts. Keep rearranged panels intact.
 pub(crate) fn migrate_inspectors(ui: &mut UiState) {
     for (id, previous) in [
+        (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["preflight", "separations"], None)], 310.0, false)),
         (DESIGN, crate::panel_docking::inspector_workspace(&[(&["properties", "layers"], None)], 240.0, true)),
         (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["separations", "preflight"], None)], 310.0, false)),
     ] {
@@ -790,7 +791,8 @@ mod tests {
         let state = app.session.active().unwrap();
         let (uid, doc, selection, steps) = (state.uid, state.doc.clone(), state.selection.clone(), state.history.undo.len());
         app.run("window.workspace", json!({"name":OUTPUT})).unwrap();
-        assert!(front(&app.ui, "artboards") && front(&app.ui, "preflight"));
+        assert!(front(&app.ui, "preflight"));
+        assert!(app.ui.dock_workspace.layout().contains(&"artboards".to_string()));
         assert!(app.ui.dock_workspace.layout().contains(&"separations".to_string()));
         assert!(app.ui.dock_workspace.layout().contains(&"preflight".to_string()));
         let restored = app.ui.clone().sanitized();

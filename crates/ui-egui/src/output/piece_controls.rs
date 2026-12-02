@@ -69,24 +69,50 @@ fn draft(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, r: &prepared:
     }
     (key, d)
 }
+fn select_sources(app: &mut VectorcraftApp, ids: &BTreeSet<NodeId>) {
+    if let Err(e) = app.run("select.set", json!({"ids":ids})) {
+        app.status(e);
+    }
+}
+pub(crate) fn select_all(app: &mut VectorcraftApp, all: bool) -> Option<Result<serde_json::Value, String>> {
+    let doc = app.session.active()?.doc.clone();
+    let ctx = app.ui_ctx.clone()?;
+    if !prepared::present(&doc) {
+        return None;
+    }
+    let r = match prepared::recipe(&doc) {
+        Ok(r) => r,
+        Err(e) => return Some(Err(e.to_string())),
+    };
+    let (key, mut d) = draft(app, &ctx, &doc, &r);
+    d.selected = r.pieces.iter().filter(|_| all).map(|p| p.group).collect();
+    let result = app.run("select.set", json!({"ids":d.selected}));
+    if result.is_ok() {
+        d.read_selection(&r);
+        ctx.data_mut(|m| m.insert_temp(key, d));
+        ctx.request_repaint();
+    }
+    Some(result)
+}
 pub(super) fn canvas_selection(
-    app: &VectorcraftApp,
+    app: &mut VectorcraftApp,
     ui: &Ui,
     doc: &Arc<Document>,
     r: &prepared::Recipe,
-    pick: Option<(Option<NodeId>, bool)>,
+    pick: Option<(BTreeSet<NodeId>, bool)>,
 ) -> BTreeSet<NodeId> {
     let (key, mut d) = draft(app, ui.ctx(), doc, r);
-    if let Some((id, toggle)) = pick {
+    if let Some((ids, toggle)) = pick {
         if !toggle {
             d.selected.clear();
         }
-        if let Some(id) = id
-            && !(toggle && d.selected.remove(&id))
-        {
-            d.selected.insert(id);
+        for id in ids {
+            if !toggle || !d.selected.remove(&id) {
+                d.selected.insert(id);
+            }
         }
         d.read_selection(r);
+        select_sources(app, &d.selected);
         ui.ctx().data_mut(|m| m.insert_temp(key, d.clone()));
     }
     d.selected
@@ -103,21 +129,30 @@ pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, r
             d.selected.clear();
         }
     });
-    egui::ScrollArea::vertical().id_salt("output-piece-list").max_height(110.).show(ui, |ui| {
-        for p in &r.pieces {
-            let name = doc.node(p.group).and_then(|n| n.name.clone()).unwrap_or_else(|| format!("{} {}", tl!("Piece"), p.group));
-            if let Some(&yes) = Checkbox::new(Bind::given(d.selected.contains(&p.group))).label(name).show(ui).events.landed() {
-                if yes {
-                    d.selected.insert(p.group);
-                } else {
-                    d.selected.remove(&p.group);
+    let names =
+        r.pieces.iter().filter(|p| d.selected.contains(&p.group)).filter_map(|p| doc.node(p.group)?.name.as_deref()).collect::<Vec<_>>().join(", ");
+    if !names.is_empty() {
+        Text::new(names).show(ui);
+    }
+    Section::new(tl!("Choose pieces")).initially_open(false).show(ui, |ui, _| {
+        egui::ScrollArea::vertical().id_salt("output-piece-list").max_height(110.).show(ui, |ui| {
+            for p in &r.pieces {
+                let name = doc.node(p.group).and_then(|n| n.name.clone()).unwrap_or_else(|| format!("{} {}", tl!("Piece"), p.group));
+                if let Some(&yes) = Checkbox::new(Bind::given(d.selected.contains(&p.group))).label(name).show(ui).events.landed() {
+                    if yes {
+                        d.selected.insert(p.group);
+                    } else {
+                        d.selected.remove(&p.group);
+                    }
                 }
             }
-        }
+        });
     });
     if d.selected != before {
         d.read_selection(r);
+        select_sources(app, &d.selected);
     }
+    super::palette::show(app, ui, doc, &d.selected);
     for (stage, title) in [(Stage::Cut, tl!("Cut")), (Stage::Bleed, tl!("Bleed")), (Stage::Nest, tl!("Nest"))] {
         let open = if r.has_sheet() { stage == Stage::Nest } else { stage == Stage::Cut };
         Section::new(title).initially_open(open).show(ui, |ui, _| {

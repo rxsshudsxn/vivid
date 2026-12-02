@@ -207,7 +207,7 @@ pub struct Placement {
 pub struct PanelArt {
     pub artwork: Arc<Document>,
     pub bounds: Rect,
-    trim: PathData,
+    pub trim: PathData,
     outline: PathData,
     pub group: NodeId,
     bleed_mm: f64,
@@ -414,6 +414,18 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "{groups:[id],method,mm,color} set prepared piece bleed",
             has_doc,
             prepared::tools::set_bleed
+        ),
+        cmd!(query "output.colors", "Inspect piece colours", [], None,
+            "{groups:[id], pixels?:bool} inspect artwork colours in selected source pieces, including embedded pixel colours on request",
+            has_doc, |s,p| prepared::colors::inspect(&s.doc()?.doc,p)),
+        cmd!(
+            "output.replaceColor",
+            "Replace piece colour",
+            [],
+            None,
+            "{groups:[id], from:colour key, to:hex, pixels?:bool} change a vector or embedded pixel colour in the selected sources and all linked copies",
+            has_doc,
+            |s, p| prepared::colors::replacement(&s.doc()?.doc, p)?.commit(s)
         ),
         cmd!(
             "nest.repack",

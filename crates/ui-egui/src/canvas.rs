@@ -124,9 +124,20 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         ui.painter().rect_filled(full, 0.0, fill.egui());
         return;
     };
-    if app.ui.workspaces.set.current == crate::workspaces::OUTPUT && crate::output::canvas(app, ui) {
+    if app.ui.workspaces.set.current == crate::workspaces::OUTPUT {
+        ui.horizontal_top(|ui| {
+            crate::output::viewport::rail(app, ui);
+            ui.separator();
+            ui.allocate_ui_with_layout(ui.available_size(), egui::Layout::top_down(egui::Align::Min), |ui| {
+                if !crate::output::canvas(app, ui) {
+                    crate::output::viewport::restore(app, ui.ctx());
+                    show_document(app, ui, win, BodyKind::Live);
+                }
+            });
+        });
         return;
     }
+    crate::output::viewport::restore(app, ui.ctx());
     show_document(app, ui, win, BodyKind::Live);
 }
 
