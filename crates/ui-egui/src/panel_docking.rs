@@ -195,13 +195,27 @@ pub(crate) fn inspector_workspace(groups: &[(&[&str], Option<f32>)], width: f32,
 
 fn editor_layout(columns: Vec<Column<String>>, show_tools: bool) -> Layout<String> {
     let centre = Node::split(Axis::X, BESIDE_DOCK, Node::tabs(vec![CANVAS.to_owned()], 0), Node::dock(DockEdge::End, columns));
-    let root = if show_tools {
-        let tools = Column::new(vec![Group::new(vec![crate::toolbar::TOOLS.to_owned()], 0)]).with_steps(1);
-        Node::split(Axis::X, BESIDE_DOCK, Node::dock(DockEdge::Start, vec![tools]), centre)
-    } else {
-        centre
-    };
+    let root = if show_tools { with_tool_column(centre) } else { centre };
     Layout::new(Some(root), Vec::new())
+}
+
+fn with_tool_column(centre: Node<String>) -> Node<String> {
+    let tools = Column::new(vec![Group::new(vec![crate::toolbar::TOOLS.to_owned()], 0)]).with_steps(1);
+    Node::split(Axis::X, BESIDE_DOCK, Node::dock(DockEdge::Start, vec![tools]), centre)
+}
+
+/// Older Output layouts drew their toolbar inside the canvas, including when the user moved the inspectors.
+pub(crate) fn migrate_output_rail(ws: &mut Workspace<String>) {
+    let tools = crate::toolbar::TOOLS.to_owned();
+    if ws.layout().contains(&tools) {
+        return;
+    }
+    let mut layout = ws.layout().clone();
+    if let Some(root) = layout.root.take() {
+        layout.root = Some(with_tool_column(root));
+        let hidden = ws.hidden().iter().filter(|(id, _)| *id != tools).cloned().collect();
+        ws.replace(Workspace::from_parts(layout, hidden, ws.floated().to_vec()));
+    }
 }
 
 /// Fits a loaded or switched-to workspace to the panels the app knows now ([`registered`]):
@@ -1182,6 +1196,7 @@ impl Specs {
     fn label(&self, panel: &str) -> String {
         if self.output_workspace {
             match panel {
+                "artboards" => return tl!("Sheet").to_string(),
                 "separations" => return tl!("Separations").to_string(),
                 "preflight" => return tl!("Output inspector").to_string(),
                 _ => {}

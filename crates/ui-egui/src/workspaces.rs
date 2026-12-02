@@ -106,13 +106,15 @@ pub struct Workspaces {
     pub edited: BTreeMap<String, WorkspaceRecord>,
     /// The ids in `edited`, the one left longest ago first.
     pub edit_order: Vec<String>,
+    #[serde(default)]
+    output_rail_migrated: bool,
 }
 
 impl Default for Workspaces {
     fn default() -> Self {
         let mut set = WorkspaceSet::new(builtin_set(&[]));
         set.current = ESSENTIALS_ID.into();
-        Self { set, records: BTreeMap::new(), edited: BTreeMap::new(), edit_order: Vec::new() }
+        Self { set, records: BTreeMap::new(), edited: BTreeMap::new(), edit_order: Vec::new(), output_rail_migrated: true }
     }
 }
 
@@ -306,7 +308,7 @@ fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
             let layout = if id == DESIGN {
                 crate::panel_docking::inspector_workspace(&[(&["properties"], None)], 240.0, true)
             } else {
-                crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, false)
+                crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, true)
             };
             NamedWorkspace::new(id, mode_name(label, saved), layout)
         })
@@ -318,6 +320,7 @@ fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
 /// Update only saved copies of the two original factory layouts. Keep rearranged panels intact.
 pub(crate) fn migrate_inspectors(ui: &mut UiState) {
     for (id, previous) in [
+        (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, false)),
         (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["preflight", "separations"], None)], 310.0, false)),
         (DESIGN, crate::panel_docking::inspector_workspace(&[(&["properties", "layers"], None)], 240.0, true)),
         (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["separations", "preflight"], None)], 310.0, false)),
@@ -332,6 +335,19 @@ pub(crate) fn migrate_inspectors(ui: &mut UiState) {
             ui.dock_workspace = Arc::new(new.clone());
         }
     }
+    if !ui.workspaces.output_rail_migrated {
+        if let Some(layout) = ui.workspaces.set.edited.get_mut(OUTPUT) {
+            crate::panel_docking::migrate_output_rail(layout);
+        }
+        if let Some(record) = ui.workspaces.edited.get_mut(OUTPUT) {
+            record.toolbar_compact = false;
+        }
+        if ui.workspaces.set.current == OUTPUT {
+            crate::panel_docking::migrate_output_rail(Arc::make_mut(&mut ui.dock_workspace));
+            ui.toolbar_compact = false;
+        }
+        ui.workspaces.output_rail_migrated = true;
+    }
 }
 
 pub(crate) fn fresh_desktop_ui() -> UiState {
@@ -345,7 +361,7 @@ pub(crate) fn fresh_desktop_ui() -> UiState {
 }
 
 fn mode_record(id: &str) -> WorkspaceRecord {
-    WorkspaceRecord { rulers: id == OUTPUT, toolbar_compact: id == OUTPUT, task_bar: false, help_bar: false, ..WorkspaceRecord::default() }
+    WorkspaceRecord { rulers: id == OUTPUT, task_bar: false, help_bar: false, ..WorkspaceRecord::default() }
 }
 
 pub(crate) fn design(ui: &UiState) -> bool {
@@ -776,6 +792,25 @@ mod tests {
 
     fn id_of(ui: &UiState, name: &str) -> String {
         find(ui, name).unwrap().id.clone()
+    }
+
+    #[test]
+    fn old_custom_output_layout_gains_a_rail_and_keeps_its_inspector() {
+        let mut ui = fresh_desktop_ui();
+        let custom = crate::panel_docking::inspector_workspace(&[(&["separations", "preflight"], None)], 332.0, false);
+        ui.workspaces.set.current = OUTPUT.into();
+        ui.dock_workspace = Arc::new(custom.clone());
+        ui.workspaces.set.edited.insert(OUTPUT.into(), custom.clone());
+        let mut saved = serde_json::to_value(&ui.workspaces).unwrap();
+        saved.as_object_mut().unwrap().remove("output_rail_migrated");
+        ui.workspaces = serde_json::from_value(saved).unwrap();
+        migrate_inspectors(&mut ui);
+        assert!(front(&ui, "separations"));
+        assert!(ui.dock_workspace.layout().contains(&crate::toolbar::TOOLS.to_owned()));
+        assert_eq!(*ui.dock_workspace, ui.workspaces.set.edited[OUTPUT]);
+        ui.dock_workspace = Arc::new(custom.clone());
+        migrate_inspectors(&mut ui);
+        assert_eq!(*ui.dock_workspace, custom, "a subsequent user layout is respected");
     }
 
     #[test]

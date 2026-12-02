@@ -1,4 +1,6 @@
 //! One production canvas and independent tool sections for the active document.
+mod sheet;
+pub(crate) use sheet::{sheet_actions, sheet_panel, sheet_size, size_label};
 mod palette;
 mod piece_controls;
 pub(crate) use piece_controls::select_all;
@@ -138,15 +140,7 @@ pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
     match result {
         Ok(proof) => {
             if proof.recipe.has_sheet() {
-                let pt = vectorcraft_doc::Unit::Millimeters.points();
-                Text::new(format!(
-                    "{:.0} × {:.0} mm · {} {}",
-                    proof.bounds.width() / pt,
-                    proof.bounds.height() / pt,
-                    proof.hits.len(),
-                    tl!("placed")
-                ))
-                .show(ui);
+                Text::new(format!("{} · {} {}", size_label(proof.bounds.size()), proof.hits.len(), tl!("placed"))).show(ui);
             }
             viewport::show(app, ui, proof);
         }

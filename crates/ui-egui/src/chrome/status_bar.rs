@@ -23,8 +23,13 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
     let nab = app.session.active().map(|d| d.doc.artboards.len()).unwrap_or(0);
     let cur = crate::panels::artboards::selected(app, nab);
     // PLAN: assumed Artboard::rect has `width()` and `height()`.
-    let document =
-        app.session.active().and_then(|d| d.doc.artboards.get(cur)).map_or(Size::new(1.0, 1.0), |a| Size::new(a.rect.width(), a.rect.height()));
+    let output = app.ui.workspaces.set.current == crate::workspaces::OUTPUT;
+    let sheet = output.then(|| crate::output::sheet_size(app, ui.ctx()));
+    let document = if let Some(result) = &sheet {
+        result.as_ref().ok().copied().flatten().unwrap_or(Size::new(1., 1.))
+    } else {
+        app.session.active().and_then(|d| d.doc.artboards.get(cur)).map_or(Size::new(1.0, 1.0), |a| Size::new(a.rect.width(), a.rect.height()))
+    };
     let boards: Vec<Entry<usize>> = app
         .session
         .active()
@@ -33,14 +38,19 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
     let angles: Vec<Entry<usize>> = ROTATE_VIEW_ANGLES.iter().enumerate().map(|(i, (label, _))| Entry::new(i, *label)).collect();
     let rotation = app.view().map_or(0.0, |v| v.rotation);
     let turned = ROTATE_VIEW_ANGLES.iter().position(|(_, a)| (rotation - a).abs() < 1e-9).unwrap_or(usize::MAX);
-    let shows: Vec<Entry<StatusBarShow>> =
-        StatusBarShow::ALL.into_iter().map(|s| Entry::new(s, s.label()).checked(app.ui.status_bar_show == s)).collect();
+    let shows: Vec<Entry<StatusBarShow>> = StatusBarShow::ALL
+        .into_iter()
+        .map(|s| {
+            Entry::new(s, if output && s == StatusBarShow::ArtboardName { tl!("Sheet") } else { s.label() }).checked(app.ui.status_bar_show == s)
+        })
+        .collect();
     let unit = app.session.general_unit();
     let lang = crate::i18n::current();
     let render = crate::i18n::tr_ctx(lang, "diagnostics", "render");
     let ui_name = crate::i18n::tr_ctx(lang, "diagnostics", "ui");
     let busy = busy_labels(app);
 
+    let mut open_sheet = false;
     let (mut zoom_to, mut rotate_to, mut go, mut show_pick, mut stop) = (None, None, None, None, false);
     // The readouts end the bar, the pointer's position and then the timings; a narrow bar leaves out the timings
     // first, then the position, before the message.
@@ -79,23 +89,32 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
             rotate_to = Select::new(tl!("Rotation"), Bind::given(turned), &angles).show(ui).value().copied();
         });
         Divider::vertical().show(ui);
-        for (icon, to, tip, enabled) in
-            [("chevrons_left", "first", tl!("First Artboard"), cur > 0), ("chevron_left", "previous", tl!("Previous Artboard"), cur > 0)]
-        {
-            if IconButton::new(IconId::new(icon)).label(tip).enabled(enabled).show(ui).clicked() {
-                go = Some(json!(to));
+        if let Some(sheet) = &sheet {
+            let label = match sheet {
+                Ok(Some(size)) => format!("{} · {}", tl!("Sheet"), crate::output::size_label(*size)),
+                Ok(None) => tl!("No sheet").to_owned(),
+                Err(_) => tl!("Sheet").to_owned(),
+            };
+            open_sheet = Button::new(label).show(ui).clicked();
+        } else {
+            for (icon, to, tip, enabled) in
+                [("chevrons_left", "first", tl!("First Artboard"), cur > 0), ("chevron_left", "previous", tl!("Previous Artboard"), cur > 0)]
+            {
+                if IconButton::new(IconId::new(icon)).label(tip).enabled(enabled).show(ui).clicked() {
+                    go = Some(json!(to));
+                }
             }
-        }
-        Field::new(tl!("Artboard")).side(SideLabel::new().kind(LabelKind::Hidden)).show(ui, |ui, _| {
-            if let Some(i) = Select::new(tl!("Artboard"), Bind::given(cur), &boards).enabled(nab > 0).show(ui).value().copied() {
-                go = Some(json!(i));
-            }
-        });
-        for (icon, to, tip, enabled) in
-            [("chevron_right", "next", tl!("Next Artboard"), cur + 1 < nab), ("chevrons_right", "last", tl!("Last Artboard"), cur + 1 < nab)]
-        {
-            if IconButton::new(IconId::new(icon)).label(tip).enabled(enabled).show(ui).clicked() {
-                go = Some(json!(to));
+            Field::new(tl!("Artboard")).side(SideLabel::new().kind(LabelKind::Hidden)).show(ui, |ui, _| {
+                if let Some(i) = Select::new(tl!("Artboard"), Bind::given(cur), &boards).enabled(nab > 0).show(ui).value().copied() {
+                    go = Some(json!(i));
+                }
+            });
+            for (icon, to, tip, enabled) in
+                [("chevron_right", "next", tl!("Next Artboard"), cur + 1 < nab), ("chevrons_right", "last", tl!("Last Artboard"), cur + 1 < nab)]
+            {
+                if IconButton::new(IconId::new(icon)).label(tip).enabled(enabled).show(ui).clicked() {
+                    go = Some(json!(to));
+                }
             }
         }
         Divider::vertical().show(ui);
@@ -126,6 +145,9 @@ pub fn status_bar(app: &mut VectorcraftApp, ui: &mut Ui) {
         }
     });
 
+    if open_sheet && let Err(e) = crate::panel_docking::reveal_panel(app, "artboards") {
+        app.status(e);
+    }
     if stop {
         app.session.script_interrupt().set();
     }
@@ -245,6 +267,7 @@ pub(super) fn info_text(app: &VectorcraftApp) -> (String, Option<u64>) {
                 .unwrap_or("");
             (tool.to_string(), None)
         }
+        StatusBarShow::ArtboardName if app.ui.workspaces.set.current == crate::workspaces::OUTPUT => (String::new(), None),
         StatusBarShow::ArtboardName => {
             let name = st.and_then(|d| {
                 let n = d.doc.artboards.len();

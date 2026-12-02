@@ -17,7 +17,7 @@ use craft::pages::ui::list::{PageList, PageListEvent, PageListRow};
 use craft::ui::buttons::IconButton;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{Bind, Entry, Outcome as _, Props as _, Show as _, ShowContainer as _};
-use craft::ui::display::{Divider, Text};
+use craft::ui::display::Divider;
 use craft::ui::form::Field;
 use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, PanelRow};
@@ -495,13 +495,6 @@ fn select_copies(app: &mut VectorcraftApp, all: &[usize], r: &Value) {
 
 /// Draw the artboard list and its commands, filling the space above a sized panel's footer.
 pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
-    if app.ui.workspaces.set.current == crate::workspaces::OUTPUT
-        && let Some(board) = app.view().and_then(|v| app.session.active()?.doc.artboards.get(v.artboard))
-    {
-        let unit = app.session.general_unit();
-        Text::new(tl!("Sheet size")).show(ui);
-        Text::new(format!("{} × {}", unit.number(board.rect.width()), unit.format(board.rect.height()))).show(ui);
-    }
     let rows: Vec<PageListRow> =
         app.session.active().map(|d| d.doc.artboards.iter().map(|a| PageListRow::new(a.name.clone()).locked(a.locked)).collect()).unwrap_or_default();
     if rows.is_empty() {

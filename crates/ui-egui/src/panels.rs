@@ -310,6 +310,7 @@ pub fn show_icon_panel(app: &mut VectorcraftApp, ui: &mut Ui, id: &str) {
         "actions" => actions::show(app, ui),
         "info" => info::show(app, ui),
         "separations" => separations::show(app, ui),
+        "artboards" if app.ui.workspaces.set.current == crate::workspaces::OUTPUT => crate::output::sheet_panel(app, ui),
         "artboards" => artboards::show(app, ui),
         "gradient" => gradient::show(app, ui),
         "character" => character::show(app, ui),
@@ -459,6 +460,9 @@ use actions::menu as actions_menu;
 
 /// The rows of panel `id`'s (≡) menu; none for a panel without a menu of its own.
 pub(crate) fn panel_rows(app: &VectorcraftApp, id: &str) -> Vec<PanelRow> {
+    if id == "artboards" && app.ui.workspaces.set.current == crate::workspaces::OUTPUT {
+        return Vec::new();
+    }
     if library_panel::parse(id).is_some() {
         return library_panel::menu_rows(app, id);
     }

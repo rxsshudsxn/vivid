@@ -104,6 +104,14 @@ fn setting(ui: &mut Ui, key: &str, label: &'static str, value: f64, max: f64) ->
     (new != value).then(|| if key == "quantity" { json!(new.round() as u32) } else { json!(new) })
 }
 
+pub(crate) fn stock_fields(app: &mut VectorcraftApp, ui: &mut Ui, stock: nest::Stock) {
+    for (key, label, value) in [("widthMm", tl!("Sheet width"), stock.width_mm), ("heightMm", tl!("Sheet height"), stock.height_mm)] {
+        if let Some(arg) = setting(ui, key, label, value, 100000.) {
+            run(app, "nest.set", json!({(key):arg}));
+        }
+    }
+}
+
 pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     let Some(st) = app.session.active() else { return };
     match nest::settings(&st.doc) {
@@ -113,9 +121,8 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
                 run(app, "nest.set", json!({"packing":"contour"}));
             }
             let s = sheet.stock;
+            stock_fields(app, ui, s);
             for (key, label, value, max) in [
-                ("widthMm", tl!("Sheet width"), s.width_mm, 100000.),
-                ("heightMm", tl!("Sheet height"), s.height_mm, 100000.),
                 (
                     "quantity",
                     if sheet.second_panel.is_some() { tl!("First panel copies") } else { tl!("Copies") },

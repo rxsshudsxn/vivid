@@ -1,9 +1,8 @@
 //! Output uses the same navigation host, zoom commands and wheel policy as the Design canvas.
 use super::{Bind, Context, Document, Proof, Ui, VectorcraftApp, piece_controls, prepared};
-use craft::behavior::{CanvasView, IconId, PointerButton, PressPhase};
-use craft::ui::buttons::IconButton;
+use craft::behavior::{CanvasView, PointerButton, PressPhase};
 use craft::ui::canvas::{Canvas, ViewCommands, ViewRequest, ViewTarget, canvas_space};
-use craft::ui::contract::{Props as _, Show as _, ShowContainer as _};
+use craft::ui::contract::{Props as _, ShowContainer as _};
 use serde_json::json;
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock, Weak};
@@ -11,39 +10,6 @@ use vectorcraft_doc::NodeId;
 use vectorcraft_geom::{BezPath, PathData, Point, Rect, Shape};
 pub(super) type Hits = Vec<(NodeId, BezPath)>;
 
-pub(crate) fn rail(app: &mut VectorcraftApp, ui: &mut Ui) {
-    ui.vertical(|ui| {
-        ui.set_width(ui.spacing().interact_size.y + 2. * ui.spacing().button_padding.x);
-        for (tool, icon, label) in
-            [("selection", "tool-selection", tl!("Selection")), ("hand", "tool-hand", tl!("Hand")), ("zoom", "tool-zoom", tl!("Zoom"))]
-        {
-            let tip = match tool {
-                "hand" => tl!("Hand (H)"),
-                "zoom" => tl!("Zoom (Z)"),
-                _ => tl!("Selection (V)"),
-            };
-            if IconButton::new(IconId::new(crate::icons::tool_icon(icon)))
-                .label(label)
-                .tooltip(tip)
-                .selected(app.session.tool_id() == tool)
-                .show(ui)
-                .clicked()
-                && let Err(e) = app.run("tool.select", json!({"tool":tool}))
-            {
-                app.status(e);
-            }
-        }
-        ui.separator();
-        if IconButton::new(IconId::new("scan")).label(tl!("Fit to view")).tooltip(tl!("Fit to view")).show(ui).clicked() {
-            app.request_view(ViewRequest::Place(ViewCommands::FitArtboard), None);
-        }
-        if IconButton::new(IconId::new("artboard")).label(tl!("Artboards")).tooltip(tl!("Artboards")).show(ui).clicked()
-            && let Err(e) = app.run("window.panel", json!({"panel":"artboards"}))
-        {
-            app.status(e);
-        }
-    });
-}
 fn saved_id(uid: u64) -> egui::Id {
     egui::Id::unique(("output-design-view", uid))
 }
@@ -316,13 +282,7 @@ mod tests {
                 ..Default::default()
             };
             crate::testing::part_frame(app, &ctx, raw, |app, ui| {
-                ui.horizontal_top(|ui| {
-                    rail(app, ui);
-                    ui.separator();
-                    ui.allocate_ui_with_layout(ui.available_size(), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        sheet(app, ui, bounds, &hits, None, "Nested sheet", |_, _, _| vec![]);
-                    });
-                });
+                sheet(app, ui, bounds, &hits, None, "Nested sheet", |_, _, _| vec![]);
             });
         };
         frame(&mut app, vec![]);
