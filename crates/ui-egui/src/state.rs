@@ -736,6 +736,9 @@ pub struct UiState {
     /// Workspace before Preferences › Devices › Enable Touch Workspace switched to Touch (#394).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch_workspace_restore: Option<String>,
+    /// Local folder shortcuts on the Home screen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub project_folders: Vec<std::path::PathBuf>,
     /// File → Open Recent Files, most recent first.
     #[serde(default)]
     pub recent_files: Vec<String>,
@@ -1418,7 +1421,7 @@ impl Default for UiState {
             floating: Vec::new(),
             tab_document: None,
             draw_mode: 0,
-            home_view: RecentView::default(),
+            home_view: RecentView::List,
             home_sort: RecentSort::default(),
             actions: crate::panels::actions::default_list(),
             action_set: None,
@@ -1435,6 +1438,7 @@ impl Default for UiState {
             shortcut_sets: Default::default(),
             legacy_shortcuts: LegacyShortcuts::default(),
             touch_workspace_restore: None,
+            project_folders: vec![],
             recent_files: vec![],
             last_folders: HashMap::new(),
             recent_fonts: vec![],

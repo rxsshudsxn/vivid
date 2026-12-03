@@ -117,7 +117,7 @@ fn cmd_alt_n_makes_a_document_without_the_new_document_dialog() {
     assert!(dialogs_open(&mut app, &ctx));
 }
 
-/// The Home screen of `app` in a window tall enough for its Learn section.
+/// The project library in a window tall enough for recent files and folders.
 fn home_screen(app: VectorcraftApp) -> Panel {
     let mut home = Panel::new(app, canvas::show);
     home.room(egui::vec2(1000.0, 2400.0));
@@ -132,7 +132,7 @@ fn home_hover_paints_its_final_highlight_on_entry() {
     let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
     let mut home = Fixture::new(move |ui| canvas::show(&mut app, ui));
     home.room(egui::vec2(1000.0, 2400.0)).motion(craft::behavior::MotionMode::Full).idle(3);
-    for label in ["Draw paths with the Pen", "Letter, 612 × 792 pt"] {
+    for label in ["New project…", "Open file…"] {
         let target = home.by_label(label).expect("visible Home control");
         let surface = |shapes: Vec<egui::Shape>| {
             shapes
@@ -162,51 +162,73 @@ fn home_lists_recent_files_and_a_click_opens_one() {
     app.ui.recent_files.insert(0, missing);
     let mut home = home_screen(app);
     assert!(home.shows("Gone.svg") && home.shows("Drawing 4.svg"), "the first recent files are listed");
-    assert!(!home.shows("Drawing 5.svg"), "the first six only");
-    home.double_click("Gone.svg");
+    assert!(home.shows("Drawing 5.svg"), "the configured history is available beyond the first six");
+    home.click("Gone.svg");
     let app = home.app();
     assert!(app.session.documents().is_empty());
     assert!(!app.ui.status.is_empty(), "a file that can't be opened says so");
 }
 
-/// The Home screen has a Learn section: every tutorial of the Learn panel under its skill. A
-/// tutorial shows the Learn panel at its steps and no document is opened.
+/// Home owns the whole shell even if the user's workspace has docked tools and panels.
 #[test]
-fn home_has_a_learn_section_that_opens_the_learn_panel() {
-    use crate::panels::learn::{self, Tab, View, catalog};
-    let mut home = home_screen(VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default()));
-    assert!(home.shows("Learn"));
-    for skill in catalog::SKILLS {
-        assert!(home.shows(skill.title), "{} is shown", skill.title);
-        for tutorial in skill.tutorials {
-            assert!(home.shows(tutorial.title), "{} is shown", tutorial.title);
-        }
+fn home_is_a_project_browser_and_restores_the_editor_shell() {
+    let mut home = Panel::new(app_with_doc(), |app, ui| app.ui(ui));
+    home.room(egui::vec2(1200., 800.));
+    home.frame();
+    let layout = home.app().ui.dock_workspace.clone();
+    let title = home.app().session.active().unwrap().title();
+    home.app().run("app.home", json!({})).unwrap();
+    home.frame();
+    assert!(home.shows("New project…") && home.shows("Add folder…"));
+    for editor_only in ["Explore tutorials", "Quick skill guide", "Properties", "Selection Tool", "Zoom Tool"] {
+        assert!(!home.shows(editor_only), "{editor_only} is hidden on Home");
     }
-    assert!(!learn::visible(&home.app()), "the panel is not shown before a choice");
-    home.click("Draw paths with the Pen");
-    let app = home.app();
-    assert!(learn::visible(&app), "a tutorial shows the Learn panel");
-    assert_eq!(app.ui.learn, View { tab: Tab::Skills, skill: Some("draw"), tutorial: Some("pen-paths") });
-    assert!(app.session.documents().is_empty(), "no document is opened");
-    assert!(crate::menus::home_showing(&app), "Home stays");
+    let label = if home.app().session.active().unwrap().is_dirty() { format!("{title} *") } else { title };
+    home.click(&label);
+    assert!(!crate::menus::home_showing(&home.app()));
+    assert_eq!(home.app().session.documents().len(), 1);
+    assert_eq!(home.app().ui.dock_workspace, layout);
 }
 
-/// Home shown over open documents has the Learn section too; a tutorial chosen there leaves the
-/// documents and the active one as they are.
+/// A real folder picker adds a persistent shortcut. Browsing it leaves open drawings alone.
 #[test]
-fn home_learn_section_over_open_documents_leaves_them_as_they_are() {
-    use crate::panels::learn::{self, Tab, View};
+fn home_folder_shortcuts_browse_local_subfolders_and_open_files() {
+    let root = std::env::temp_dir().join(format!("vivid-home-library-{}", std::process::id()));
+    let child = root.join("Decals");
+    std::fs::create_dir_all(&child).unwrap();
+    std::fs::write(child.join("Panel.SVG"), b"<svg/>").unwrap();
+    std::fs::write(child.join("Notes.txt"), b"notes").unwrap();
     let mut app = app_with_doc();
-    app.run("file.new", json!({})).unwrap();
-    app.run("document.activate", json!({"index": 0})).unwrap();
+    let picker = crate::tests::picks::scripted(&mut app);
     app.run("app.home", json!({})).unwrap();
     let mut home = home_screen(app);
-    home.click("Add a gradient");
-    let app = home.app();
-    assert!(learn::visible(&app));
-    assert_eq!(app.ui.learn, View { tab: Tab::Skills, skill: Some("color"), tutorial: Some("gradient") });
-    assert_eq!((app.session.documents().len(), app.session.active_index()), (2, Some(0)), "the documents stay as they are");
-    assert!(crate::menus::home_showing(&app), "Home stays over the documents");
+    home.click("Add folder…");
+    picker.answer(&[root.to_str().unwrap()]);
+    let ctx = home.ctx().clone();
+    crate::tests::picks::poll(&mut home.app(), &ctx);
+    assert_eq!(home.app().ui.project_folders, vec![root.clone()]);
+    home.click(root.file_name().unwrap().to_str().unwrap());
+    let wait = |home: &mut Panel, label: &str| {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !home.shows(label) && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+            home.frame();
+        }
+        assert!(home.shows(label), "folder contains {label}");
+    };
+    wait(&mut home, "Decals");
+    home.click("Decals");
+    wait(&mut home, "Panel.SVG");
+    assert!(!home.shows("Notes.txt"));
+    assert_eq!(home.app().session.documents().len(), 1);
+    home.click("Up one folder");
+    wait(&mut home, "Decals");
+    home.click("Decals");
+    wait(&mut home, "Panel.SVG");
+    home.click("Panel.SVG");
+    assert_eq!(home.app().session.documents().len(), 2);
+    assert!(!crate::menus::home_showing(&home.app()));
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 /// A file that is already open is not opened again, however it is asked for: Home › Recent Files,

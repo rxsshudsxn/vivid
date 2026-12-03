@@ -349,6 +349,7 @@ fn row_sizes(rects: &[egui::Rect]) -> Vec<usize> {
 #[test]
 fn the_columns_command_toggles_or_sets_the_toolbar_columns() {
     let mut app = VectorcraftApp::new(Session::new(), Default::default());
+    app.run("file.new", json!({})).unwrap();
     let ctx = reader();
     // 700 pt: too short for the single column, which scrolls instead of turning into two.
     let laid_out = |app: &mut VectorcraftApp, t0: f64| {

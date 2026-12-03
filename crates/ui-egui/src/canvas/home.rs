@@ -1,107 +1,151 @@
-use craft::behavior::{IconId, MotionMode};
-use craft::ui::buttons::Button;
-use craft::ui::contract::{Bind, Props as _, Show as _, ShowContainer as _};
-use craft::ui::display::Text;
-use craft::ui::layout_components::Row;
-use craft::ui::runtime::env::with_env;
-use craft::ui::shell::{RecentFile, StartAction, StartLink, StartScreen, Template};
+//! Home has its own page in the window shell. It does not own a document or dock layout.
+mod folders;
 
 use super::{Ui, VectorcraftApp, json};
+use craft::behavior::{IconId, MotionMode};
+use craft::ui::buttons::{Button, ButtonOutput};
+use craft::ui::contract::{Bind, Entry, Props as _, Show as _, Sizing};
+use craft::ui::pickers::Select;
+use craft::ui::primitives::HAlign;
+use craft::ui::runtime::env::with_env;
+use craft::ui::shell::{RecentSort, RecentView};
+use craft::ui::style::Variant;
+use std::path::{Path, PathBuf};
 
-/// The presets the Home screen offers as templates (`file.newPresets`).
-const TEMPLATES: [&str; 6] = ["Letter", "A4", "Web 1920×1080", "Phone 390×844", "Postcard", "Social Square Post 1080×1080"];
-
-/// The icons of the three `community::link_urls` links, in their order.
-const LINK_ICONS: [&str; 3] = ["globe", "external-link", "git-branch"];
-
-/// The Home screen (`app.home`; with no document open, unless its preference is off).
 pub(super) fn home(app: &mut VectorcraftApp, ui: &mut Ui, rect: egui::Rect) {
-    let recent: Vec<RecentFile> = crate::io::recent_files(app)
-        .iter()
-        .map(|path| {
-            let name = std::path::Path::new(path).file_name().map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
-            RecentFile::new(path, name)
-        })
-        .collect();
-    let templates: Vec<Template> = TEMPLATES
-        .iter()
-        .filter_map(|name| vectorcraft_engine::cmd::newdoc::find(&app.session, name))
-        .map(|s| Template::new(s.name.clone(), s.name.clone(), s.size_label()))
-        .collect();
-    let mut links = vec![];
-    let discord = crate::credits::discord_url(app);
-    if !discord.is_empty() {
-        links.push(StartLink::url(tl!("Join our Discord"), Some(IconId::new("message-circle")), discord));
-    }
-    for ((label, url), icon) in crate::community::link_urls(app).into_iter().zip(LINK_ICONS) {
-        links.push(StartLink::url(tl!(label), Some(IconId::new(icon)), url));
-    }
-    // The bindings hold copies so the Learn section can borrow the app.
-    let (mut view, mut sort) = (app.ui.home_view, app.ui.home_sort);
-    let mut pressed = None;
-    let mut learn = |ui: &mut Ui| learn(app, ui, &mut pressed);
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
-    // Use the final hover and focus colours on the first frame, including when the
-    // pointer crosses back and forth between adjacent controls or template tiles.
-    let out = with_env(
-        &mut child,
+    let mut page = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min)));
+    let gutter = (rect.width() * 0.055).clamp(12., 64.);
+    let width = (rect.width() - 2. * gutter).clamp(1., 990.);
+    with_env(
+        &mut page,
         |env| env.motion = Some(MotionMode::Off),
         |ui| {
-            StartScreen::new(Bind::bound(&mut view), Bind::bound(&mut sort), &recent)
-                .max_recent(6)
-                .templates(&templates)
-                .links(&links)
-                .app_section(tl!("Learn"), &mut learn)
-                .show(ui)
+            egui::ScrollArea::vertical().id_salt("vivid-project-home").show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.allocate_ui_with_layout(egui::vec2(width.min(ui.available_width()), 0.), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.add_space(gutter * 0.7);
+                        if ui.available_width() >= 480. {
+                            ui.horizontal(|ui| {
+                                title(ui);
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(app, ui));
+                            });
+                        } else {
+                            title(ui);
+                            ui.horizontal_wrapped(|ui| actions(app, ui));
+                        }
+                        if !app.opening.pending.is_empty() {
+                            ui.label(tl!("Opening project…"));
+                        }
+                        ui.add_space(20.);
+                        if !app.session.documents().is_empty() {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(tl!("Open documents"));
+                                let mut active = None;
+                                for (index, doc) in app.session.documents().iter().enumerate() {
+                                    let title = doc.title();
+                                    let label = if doc.is_dirty() { format!("{title} *") } else { title };
+                                    if Button::new(label).id_salt(doc.uid).show(ui).clicked() {
+                                        active = Some(index);
+                                    }
+                                }
+                                if let Some(index) = active {
+                                    crate::chrome::show_document(app, index);
+                                }
+                            });
+                            ui.add_space(12.);
+                        }
+                        ui.separator();
+                        if !folders::browser(app, ui) {
+                            recent(app, ui);
+                            if !crate::io::is_web(app) {
+                                ui.add_space(22.);
+                                ui.separator();
+                                folders::locations(app, ui);
+                            }
+                        }
+                        ui.add_space(28.);
+                    });
+                });
+            });
         },
     );
-    app.ui.home_view = view;
-    app.ui.home_sort = sort;
-    for action in out.actions {
-        run_action(app, action);
+}
+
+fn title(ui: &mut Ui) {
+    ui.heading(egui::RichText::new(tl!("Projects")).size(34.).strong());
+}
+
+fn actions(app: &mut VectorcraftApp, ui: &mut Ui) {
+    if Button::new(tl!("New project…")).icon(IconId::new("plus")).variant(Variant::PRIMARY).show(ui).clicked() {
+        let _ = app.run("file.newDialog", json!({}));
     }
-    if let Some(id) = pressed
-        && let Err(e) = app.run("learn.show", json!({ "tutorial": id }))
-    {
-        app.status(e);
+    if Button::new(tl!("Open file…")).icon(IconId::new("folder-open")).show(ui).clicked() {
+        let _ = app.run("file.open", json!({}));
     }
 }
 
-/// What the start screen's user did.
-fn run_action(app: &mut VectorcraftApp, action: StartAction) {
-    match action {
-        StartAction::New => drop(app.run("file.newDialog", json!({}))),
-        StartAction::Open => drop(app.run("file.open", json!({}))),
-        // A failure is reported to the user there.
-        StartAction::OpenRecent(path) => drop(crate::io::open_reporting(app, &path.to_string_lossy())),
-        StartAction::UseTemplate(name) => drop(app.run("file.new", json!({ "preset": name }))),
-        StartAction::ClearRecent => drop(app.run("file.clearRecent", json!({}))),
-        StartAction::RemoveRecent(path) => app.ui.recent_files.retain(|recent| std::path::Path::new(recent) != path),
-        StartAction::RevealRecent(path) => {
-            // PLAN: `io::export` is a private module of `io`; `reveal_path` needs a re-export from io.rs (unowned).
-            if let Err(e) = crate::io::export::reveal_path(app, &path.to_string_lossy()) {
-                app.status(e);
-            }
+fn file_button(ui: &mut Ui, path: &Path, folder: bool, detail: Option<&str>) -> ButtonOutput {
+    let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
+    let mut button = Button::new(name.to_string())
+        .id_salt(path)
+        .variant(if folder { Variant::SECONDARY } else { Variant::GHOST })
+        .icon(IconId::new(if folder { "folder" } else { "file" }))
+        .sizing(Sizing::FillWidth)
+        .align(HAlign::Start)
+        .tooltip(path.display().to_string());
+    if let Some(detail) = detail {
+        button = button.detail(detail.to_owned());
+    }
+    button.show(ui)
+}
+
+fn recent(app: &mut VectorcraftApp, ui: &mut Ui) {
+    let mut files: Vec<PathBuf> =
+        crate::io::recent_files(app).iter().filter(|p| vectorcraft_engine::file_access::check_read(p).is_ok()).map(PathBuf::from).collect();
+    ui.add_space(14.);
+    ui.horizontal_wrapped(|ui| {
+        ui.heading(tl!("Recent projects"));
+        if files.len() > 1 {
+            ui.add_space(10.);
+            let orders = [Entry::new(RecentSort::Opened, tl!("Last opened")), Entry::new(RecentSort::Name, tl!("Name"))];
+            Select::new(tl!("Sort recent projects"), Bind::bound(&mut app.ui.home_sort), &orders).show(ui);
+            ui.selectable_value(&mut app.ui.home_view, RecentView::List, tl!("List"));
+            ui.selectable_value(&mut app.ui.home_view, RecentView::Grid, tl!("Grid"));
         }
-        // The Home screen offers no pinned folders.
-        _ => {}
+    });
+    ui.add_space(8.);
+    if files.is_empty() {
+        ui.weak(tl!("Projects you open will appear here."));
+        return;
     }
-}
-
-/// The Home screen's Learn section: the Quick skill guide card, which shows the Learn panel's list
-/// of skills, and the Learn panel's tutorials under their skills, each a button that shows the
-/// panel at its steps (`learn.show`). The start screen may run this twice in a pass, so it only
-/// draws and records the tutorial pressed in `pressed`.
-fn learn(app: &mut VectorcraftApp, ui: &mut Ui, pressed: &mut Option<&'static str>) {
-    use crate::panels::learn::{catalog, guide_card};
-    guide_card(app, ui); // PLAN: assumed `guide_card(app, ui)` as document-panels-w18 leaves it, on `Button::detail`.
-    for skill in catalog::SKILLS {
-        let _ = Text::new(skill.title).show(ui);
-        let _ = Row::new().show(ui, |ui, _| {
-            for tutorial in skill.tutorials {
-                if Button::new(tutorial.title).id_salt(tutorial.id).show(ui).clicked() {
-                    *pressed = Some(tutorial.id);
+    if app.ui.home_sort == RecentSort::Name {
+        files.sort_by_cached_key(|p| (p.file_name().unwrap_or_default().to_string_lossy().to_lowercase(), p.clone()));
+    }
+    let columns = if app.ui.home_view == RecentView::Grid && ui.available_width() >= 540. { 2 } else { 1 };
+    for chunk in files.chunks(columns) {
+        ui.columns(columns, |cells| {
+            for (cell, path) in cells.iter_mut().zip(chunk) {
+                let folder = path.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy();
+                let row = file_button(cell, path, false, Some(&folder));
+                if row.clicked() {
+                    let _ = crate::io::open_reporting(app, &path.to_string_lossy());
                 }
+                row.context_menu(|ui| {
+                    if ui.button(tl!("Show in Finder")).clicked() {
+                        if let Err(e) = crate::io::reveal_path(app, &path.to_string_lossy()) {
+                            app.status(e);
+                        }
+                        ui.close();
+                    }
+                    if ui.button(tl!("Remove from recent projects")).clicked() {
+                        app.ui.recent_files.retain(|p| Path::new(p) != path);
+                        ui.close();
+                    }
+                    if ui.button(tl!("Clear recent projects")).clicked() {
+                        let _ = app.run("file.clearRecent", json!({}));
+                        ui.close();
+                    }
+                });
             }
         });
     }

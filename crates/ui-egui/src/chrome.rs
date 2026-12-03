@@ -160,7 +160,7 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
     if home != before {
         app.run("app.home", json!({})).ok();
     }
-    if app.services.native_menu.is_some() {
+    if app.services.native_menu.is_some() && !menus::home_showing(app) {
         if crate::workspaces::design(&app.ui) {
             let opened = crate::panel_docking::artwork_outline_open(app);
             if IconButton::new(IconId::new("layers")).label(tl!("Artwork outline")).selected(opened).show(ui).clicked() {
@@ -186,6 +186,9 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
 /// The end of the bar: each ranked control in a row of its own, which the fitted title bar gives up whole, lowest rank
 /// first, before the menus narrow.
 fn trailing(ui: &mut Ui, app: &mut VectorcraftApp) {
+    if menus::home_showing(app) {
+        return;
+    }
     let safe = vectorcraft_plugins::safe_mode::active();
     let focused = app.services.native_menu.is_some() && crate::workspaces::vivid_active(&app.ui);
     for t in Trailing::SHOWN.into_iter().filter(|t| safe || *t != Trailing::Safe) {

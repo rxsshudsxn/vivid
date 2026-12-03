@@ -618,27 +618,35 @@ impl VectorcraftApp {
         let step_held = crate::panels::actions::playback_held(self);
         let t0 = monotonic_ms();
         panels::library_panel::tidy(self);
+        if self.ui.home.is_some_and(|key| key != menus::home_key(self)) {
+            self.ui.home = None;
+        }
+        let home = menus::home_showing(self);
         let given = self.ui.screen_mode();
         let mut control_bar_place = chrome::control_bar_place(&self.ui);
         // PLAN: assumed `chrome::window_title(&VectorcraftApp) -> String` (shell-01 A1 names the call, no row gives its signature; shell-w9).
         let window_title = chrome::window_title(self);
         let shown = AppShell::new(WindowKey::main())
             .title_bar_if(true, chrome::app_bar)
-            .options_bar(self.ui.control_bar, |ui, _cx, app: &mut VectorcraftApp| {
+            .options_bar(!home && self.ui.control_bar, |ui, _cx, app: &mut VectorcraftApp| {
                 chrome::control_bar(app, ui);
             })
             .options_place(Bind::bound(&mut control_bar_place))
-            .status(self.ui.status_bar, |ui, _cx, app: &mut VectorcraftApp| {
+            .status(!home && self.ui.status_bar, |ui, _cx, app: &mut VectorcraftApp| {
                 chrome::status_bar(app, ui);
             })
-            .bottom(Slot::new(chrome::HINT_SLOT).visible(self.ui.help_bar), |ui, _cx, app: &mut VectorcraftApp| {
+            .bottom(Slot::new(chrome::HINT_SLOT).visible(!home && self.ui.help_bar), |ui, _cx, app: &mut VectorcraftApp| {
                 chrome::hint_bar(app, ui);
             })
             .window_title(window_title)
             .screen_mode(Bind::given(given))
             .allow_reveal(!self.ui.presenting())
             .body(|ui, cx, app: &mut VectorcraftApp| {
-                panel_docking::show(app, ui, cx.shell().is_some_and(|shell| shell.panels_hidden()));
+                if menus::home_showing(app) {
+                    canvas::show(app, ui);
+                } else {
+                    panel_docking::show(app, ui, cx.shell().is_some_and(|shell| shell.panels_hidden()));
+                }
                 crate::place::window_files(app, ui);
             })
             .show(ui, self);

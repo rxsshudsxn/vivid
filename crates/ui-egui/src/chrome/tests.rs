@@ -267,7 +267,8 @@ fn hints_name_keys_as_the_menus_do() {
 #[test]
 fn the_app_bar_gives_up_its_right_hand_controls_in_order() {
     crate::i18n::set_current(crate::i18n::Lang::EN);
-    let app = crate::VectorcraftApp::new(Session::new(), Default::default());
+    let mut app = crate::VectorcraftApp::new(Session::new(), Default::default());
+    app.run("file.new", json!({})).unwrap();
     // The bar is the shell's title bar, which only the whole window's frame draws.
     let mut bar = Shown::new(app, egui::vec2(1600.0, 600.0), |app, ui| app.ui(ui));
     // PLAN: shell-w9 builds Explore tutorials as `IconButton::command(.., "window.learn")`, whose command label is "Learn"; the button keeps production's name "Explore tutorials".

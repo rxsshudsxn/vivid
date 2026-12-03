@@ -26,7 +26,9 @@ Use a deeper pink for small active controls on Paper. Use Charcoal for primary t
 
 Agent activity uses a text label in the toolbar and a list in the Agent panel. Each entry keeps the drawing name from the start of the request. Batch progress counts finished steps. A stop request stays visible until Vivid receives the result. An uncertain outcome stays available for inspection and acknowledgement. The native accessibility status region announces changes to the newest request.
 
-The macOS title bar centres **Design** and **Output** as a group, with Home on the left and command search on the right. The two segments form one keyboard stop. Use the arrow keys to move focus and Return or Space to choose. In either Vivid workspace, command search stays in the title bar. Window → Workspace also lists inherited presets and user layouts.
+Home uses the full window for projects. Its header offers **New project…** and **Open file…**. Recent projects identify their containing folder. Project folders open a local directory in place. When documents are open, their names above the library take the user back to the editor. Tool rails, inspectors, status hints and tutorial content belong in the editing workspaces.
+
+While editing, the macOS title bar centres **Design** and **Output** as a group, with Home on the left and command search on the right. The two segments form one keyboard stop. Use the arrow keys to move focus and Return or Space to choose. In either Vivid workspace, command search stays in the title bar. Window → Workspace also lists inherited presets and user layouts.
 
 Design starts with six tools for selection, direct selection, paths, shapes, text and panning. The shape slot has a flyout. **More tools** opens the full tool drawer. The 240 pt Properties inspector follows the selection. An empty selection shows the active artboard’s dimensions, units and appearance. A single path shows Transform and Appearance. Text also shows typography controls. **More properties** opens the secondary settings.
 
