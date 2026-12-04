@@ -992,7 +992,10 @@ fn open_loaded(
     let converted = saves_back && converted && s.prefs.append_converted;
     // Keep the source location for relinking and display. Save must ask for a native
     // destination even when an imported file supplied a complete editing attachment.
-    let imported = path.as_deref().is_some_and(|p| format.id != "vectorcraft" || super::extension(p) != vectorcraft_format::VIVID_EXTENSION);
+    let imported = path.as_deref().is_some_and(|p| {
+        format.id != "vectorcraft"
+            || !matches!(super::extension(p).as_str(), vectorcraft_format::VIVID_EXTENSION | vectorcraft_format::ORIGINAL_VIVID_EXTENSION)
+    });
     let index = s.add_document(doc, path);
     let st = s.doc_mut()?;
     st.needs_native_save_as = imported;

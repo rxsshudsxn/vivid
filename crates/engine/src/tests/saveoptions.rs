@@ -58,7 +58,7 @@ fn three_artboards_give_four_files() {
     // No path: the bytes of every file.
     let r = s.execute("file.saveCopy", &json!({"separateArtboards": true})).unwrap();
     let names: Vec<&str> = r["files"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["Poster copy.vivid", "Poster copy-A.vivid", "Poster copy-B.vivid", "Poster copy-C.vivid"]);
+    assert_eq!(names, ["Poster copy.vi", "Poster copy-A.vi", "Poster copy-B.vi", "Poster copy-C.vi"]);
     assert!(vectorcraft_format::sniff(&bytes_of(&r["files"][3]["dataBase64"])));
 }
 

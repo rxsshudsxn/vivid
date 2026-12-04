@@ -97,7 +97,7 @@ fn native_io(doc: &Document) -> Result<(), String> {
             if compressed != preview || vectorcraft_format::preview(&bytes).is_some() != preview {
                 return Err("native save did not apply the requested preview/compression options".into());
             }
-            let args = json!({"name":"perf.vivid","dataBase64":data});
+            let args = json!({"name":"perf.vi","dataBase64":data});
             let mut opened = vectorcraft_engine::Session::new();
             let start = Instant::now();
             opened.execute("document.open", &args).map_err(|e| e.to_string())?;
@@ -537,14 +537,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
     rows.push(("hit test (per click)", hits, 2.0));
 
     let mut bytes = vec![];
-    rows.push(("save .vivid", median_ms(3, || bytes = vectorcraft_format::save_file(&doc)), 300.0));
+    rows.push(("save .vi", median_ms(3, || bytes = vectorcraft_format::save_file(&doc)), 300.0));
     let mut failed = None;
     let open = median_ms(3, || {
         if let Err(e) = vectorcraft_format::load(&bytes) {
-            failed = Some(format!("open .vivid: {e}"));
+            failed = Some(format!("open .vi: {e}"));
         }
     });
-    rows.push(("open .vivid", open, 300.0));
+    rows.push(("open .vi", open, 300.0));
     let svg_opts = vectorcraft_svg::ExportOptions::default();
     rows.push(("export SVG", median_ms(3, || drop(vectorcraft_svg::export(&doc, &svg_opts))), 500.0));
 

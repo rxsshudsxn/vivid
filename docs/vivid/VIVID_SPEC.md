@@ -10,7 +10,7 @@ Vivid is a general-purpose vector design application for people who both draw ar
 | Positioning | Vector design, without the complexity. |
 | Tagline | Anything but subtle. |
 | Initial platform | macOS |
-| Native extension | `.vivid` |
+| Native extension | `.vi` (also opens existing `.vivid` projects) |
 
 ## The drawing and production workflow
 

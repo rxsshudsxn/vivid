@@ -84,11 +84,14 @@ pub const MAX_BLOBS: u64 = if cfg!(target_arch = "wasm32") { 1 << 30 } else { 4 
 const MAX_UNPACKED: u64 = 512 << 20;
 
 /// Preferred file extension. The interoperable on-disk format signature stays versioned separately.
-pub const VIVID_EXTENSION: &str = "vivid";
+pub const VIVID_EXTENSION: &str = "vi";
+/// The original Vivid suffix is still writable when saving a previously opened project.
+pub const ORIGINAL_VIVID_EXTENSION: &str = "vivid";
+pub const NATIVE_EXTENSIONS: &[&str] = &[VIVID_EXTENSION, ORIGINAL_VIVID_EXTENSION, EXTENSION, LEGACY_EXTENSION];
 
 /// Is `ext` (without the dot, any case) a native document extension?
 pub fn is_native_ext(ext: &str) -> bool {
-    ext.eq_ignore_ascii_case(VIVID_EXTENSION) || ext.eq_ignore_ascii_case(EXTENSION) || ext.eq_ignore_ascii_case(LEGACY_EXTENSION)
+    NATIVE_EXTENSIONS.iter().any(|suffix| ext.eq_ignore_ascii_case(suffix))
 }
 
 /// Does the file name or path end in a native document extension?

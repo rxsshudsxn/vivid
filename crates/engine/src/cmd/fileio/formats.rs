@@ -366,7 +366,7 @@ pub const FORMATS: &[Format] = &[
     Format {
         id: "vectorcraft",
         label: "Vivid",
-        extensions: &[vectorcraft_format::VIVID_EXTENSION, vectorcraft_format::EXTENSION, vectorcraft_format::LEGACY_EXTENSION],
+        extensions: vectorcraft_format::NATIVE_EXTENSIONS,
         mime: "application/json",
         read: true,
         write: true,
@@ -546,7 +546,8 @@ pub const FORMATS: &[Format] = &[
 
 /// Every extension `document.open` reads (the "All readable files" filter of open dialogs).
 pub const OPEN_EXTS: &[&str] = &[
-    "vivid",
+    vectorcraft_format::VIVID_EXTENSION,
+    vectorcraft_format::ORIGINAL_VIVID_EXTENSION,
     "vectorcraft",
     "drawcraft",
     "svg",
@@ -647,7 +648,8 @@ const WORD_EXTS: &[&str] = &["docx", "doc"];
 /// Every extension File → Place reads: [`OPEN_EXTS`], [`TEXT_EXTS`], [`RTF_EXTS`],
 /// [`DOCX_EXTS`] and [`DOC_EXTS`].
 pub const PLACE_EXTS: &[&str] = &[
-    "vivid",
+    vectorcraft_format::VIVID_EXTENSION,
+    vectorcraft_format::ORIGINAL_VIVID_EXTENSION,
     "vectorcraft",
     "drawcraft",
     "svg",

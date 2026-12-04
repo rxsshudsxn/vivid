@@ -224,7 +224,7 @@ fn save_panels_show_the_file_type_they_write() {
 #[test]
 fn saves_add_the_format_extension_to_a_bare_name() {
     for (cmd, params, typed, expected) in [
-        ("file.save", json!({}), "/tmp/Untitled-1", "/tmp/Untitled-1.vivid"),
+        ("file.save", json!({}), "/tmp/Untitled-1", "/tmp/Untitled-1.vi"),
         ("file.saveCopy", json!({"format": "svg", "svg": {}}), "/tmp/copy", "/tmp/copy.svg"),
         ("file.saveAs", json!({"format": "pdf", "options": {}}), "/tmp/as", "/tmp/as.pdf"),
     ] {
@@ -246,15 +246,16 @@ fn saves_add_the_format_extension_to_a_bare_name() {
 fn the_file_type_picked_in_the_save_dialog_decides_the_format() {
     assert_saved(&[
         ("file.save", "/art/poster", Some("ai"), "/art/poster.ai"),
-        ("file.save", "/art/Untitled-1.vivid", Some("ai"), "/art/Untitled-1.ai"),
+        ("file.save", "/art/Untitled-1.vi", Some("ai"), "/art/Untitled-1.ai"),
+        ("file.save", "/art/legacy.VIVID", Some("ai"), "/art/legacy.VIVID"),
         ("file.save", "/art/poster.SVG", Some("ai"), "/art/poster.SVG"),
         ("file.save", "/art/poster.foo", Some("ai"), "/art/poster.foo.ai"),
-        ("file.save", "/art/poster.ai", Some("vivid"), "/art/poster.ai"),
+        ("file.save", "/art/poster.ai", Some("vi"), "/art/poster.ai"),
         ("file.save", "/art/poster", Some("svg"), "/art/poster.svg"),
         // A dialog that doesn't say, as on Windows and macOS: the default format's extension.
-        ("file.save", "/art/poster", None, "/art/poster.vivid"),
-        ("file.save", "/art/Untitled-1.VIVID", Some("ai"), "/art/Untitled-1.ai"),
-        ("file.save", "/art/Untitled-1.Vivid", Some("svg"), "/art/Untitled-1.svg"),
+        ("file.save", "/art/poster", None, "/art/poster.vi"),
+        ("file.save", "/art/Untitled-1.VI", Some("ai"), "/art/Untitled-1.ai"),
+        ("file.save", "/art/Untitled-1.Vi", Some("svg"), "/art/Untitled-1.svg"),
         ("file.saveAsTemplate", "/art/Untitled-1.VCTemplate", Some("ait"), "/art/Untitled-1.ait"),
     ]);
     // A document saved as .ai suggests `a.ai`.
@@ -264,15 +265,15 @@ fn the_file_type_picked_in_the_save_dialog_decides_the_format() {
 }
 
 /// A name typed with the extension of a format the save does not write has it replaced, with or
-/// without a picked type: `card.ait` and `card.png` are saved as `card.vivid`, not
-/// `card.ait.vivid`. An extension that names no format stays part of the name.
+/// without a picked type: `card.ait` and `card.png` are saved as `card.vi`, not
+/// `card.ait.vi`. An extension that names no format stays part of the name.
 #[test]
 fn a_typed_extension_of_a_format_the_save_does_not_write_is_replaced() {
     assert_saved(&[
-        ("file.save", "/art/card.ait", None, "/art/card.vivid"),
-        ("file.save", "/art/card.png", None, "/art/card.vivid"),
-        ("file.save", "/art/My.Card.PNG", None, "/art/My.Card.vivid"),
-        ("file.save", "/art/notes.v2", None, "/art/notes.v2.vivid"),
+        ("file.save", "/art/card.ait", None, "/art/card.vi"),
+        ("file.save", "/art/card.png", None, "/art/card.vi"),
+        ("file.save", "/art/My.Card.PNG", None, "/art/My.Card.vi"),
+        ("file.save", "/art/notes.v2", None, "/art/notes.v2.vi"),
         ("file.save", "/art/card.png", Some("ai"), "/art/card.ai"),
         ("file.saveCopy", "/art/card.tif", Some("svg"), "/art/card.svg"),
         ("file.saveAsTemplate", "/art/card.ai", None, "/art/card.vctemplate"),
@@ -286,7 +287,7 @@ fn a_typed_extension_of_a_format_the_save_does_not_write_is_replaced() {
 /// file in the picked format.
 #[test]
 fn a_replaced_extension_asks_before_replacing_a_file_there() {
-    for (typed, ext, there, format) in [("/art/card.png", None, "/art/card.vivid", None), ("/art/poster", Some("ai"), "/art/poster.ai", Some("ai"))] {
+    for (typed, ext, there, format) in [("/art/card.png", None, "/art/card.vi", None), ("/art/poster", Some("ai"), "/art/poster.ai", Some("ai"))] {
         let (mut app, picker, w) = saving_app();
         app.services.exists = Some(Arc::new(move |p: &str| p == there));
         save_with(&mut app, &picker, "file.save", json!({}), (typed, ext));
@@ -316,26 +317,26 @@ fn a_document_in_another_format_saves_as_the_type_picked() {
     let (mut app, picker, w) = saving_app();
     app.run("file.saveAs", json!({"path": "/art/a.ai", "options": {}})).unwrap();
     assert_eq!(*w.borrow(), ["/art/a.ai"]);
-    assert_eq!(saved_from(&mut app, &picker, &w, "file.saveAs", ("/art/poster", Some("vivid"))), "/art/poster.vivid");
+    assert_eq!(saved_from(&mut app, &picker, &w, "file.saveAs", ("/art/poster", Some("vi"))), "/art/poster.vi");
     answer_top(&mut app, &[], false);
-    assert_eq!(saved_from(&mut app, &picker, &w, "file.saveAs", ("/art/a.ai", Some("vivid"))), "/art/a.vivid");
+    assert_eq!(saved_from(&mut app, &picker, &w, "file.saveAs", ("/art/a.ai", Some("vi"))), "/art/a.vi");
     answer_top(&mut app, &[], false);
     assert_eq!(saved_from(&mut app, &picker, &w, "file.saveCopy", ("/art/copy", Some("svg"))), "/art/copy.svg");
     answer_top(&mut app, &[], false);
     assert_eq!(saved_from(&mut app, &picker, &w, "file.saveAsTemplate", ("/art/card", Some("ait"))), "/art/card.ait");
 }
 
-/// `card` typed in the save panel becomes `card.vivid`, a file the panel did not ask about:
+/// `card` typed in the save panel becomes `card.vi`, a file the panel did not ask about:
 /// Save asks before replacing it, Cancel leaves it as it was, and OK replaces it.
 #[test]
 fn a_name_given_its_extension_asks_before_replacing_a_file_there() {
     let (mut app, picker, dir) = on_disk("ask");
-    let card = dir.join("card.vivid");
+    let card = dir.join("card.vi");
     let path = card.to_string_lossy().into_owned();
     let typed = in_dir(&dir, "card");
     std::fs::write(&card, b"the old card").unwrap();
     save_with(&mut app, &picker, "file.save", json!({}), (&typed, None));
-    assert!(replace_asked(&app).is_some(), "Save asks before replacing card.vivid");
+    assert!(replace_asked(&app).is_some(), "Save asks before replacing card.vi");
     answer_replace(&mut app, false);
     assert!(!app.any_dialog_open());
     assert_eq!(std::fs::read(&card).unwrap(), b"the old card", "Cancel leaves the file as it was");
@@ -355,13 +356,13 @@ fn a_name_given_its_extension_writes_at_once_when_no_file_is_there() {
     let (mut app, picker, dir) = on_disk("fresh");
     save_with(&mut app, &picker, "file.save", json!({}), (&in_dir(&dir, "fresh"), None));
     assert!(replace_asked(&app).is_none());
-    assert!(dir.join("fresh.vivid").exists());
+    assert!(dir.join("fresh.vi").exists());
     let _ = std::fs::remove_dir_all(&dir);
     let (mut app, picker, dir) = on_disk("typed");
-    std::fs::write(dir.join("card.vivid"), b"the old card").unwrap();
-    save_with(&mut app, &picker, "file.save", json!({}), (&in_dir(&dir, "card.vivid"), None));
+    std::fs::write(dir.join("card.vi"), b"the old card").unwrap();
+    save_with(&mut app, &picker, "file.save", json!({}), (&in_dir(&dir, "card.vi"), None));
     assert!(replace_asked(&app).is_none());
-    assert_ne!(std::fs::read(dir.join("card.vivid")).unwrap(), b"the old card");
+    assert_ne!(std::fs::read(dir.join("card.vi")).unwrap(), b"the old card");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
