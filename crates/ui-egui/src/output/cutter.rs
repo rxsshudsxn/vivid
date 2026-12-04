@@ -2,11 +2,10 @@
 mod device;
 mod preview;
 use crate::{VectorcraftApp, file_asks};
-use craft::behavior::IconId;
 use craft::host::{PickRequest, Picked};
 use craft::theme::ControlSize;
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, Sizing};
-use craft::ui::{choice::Segmented, pickers::Select};
+use craft::ui::pickers::Select;
 use egui::{Context, Ui};
 use std::sync::{Arc, OnceLock};
 use vectorcraft_cutter::{Job, MAX_LENGTH_MM, MAX_WIDTH_MM};
@@ -178,26 +177,18 @@ impl Review {
         field(ui, tl!("Scale"), &mut s.scale_percent, "%", 1.0..=1000.0);
         ui.horizontal(|ui| {
             ui.label(tl!("Rotate"));
-            let rotations = [0, 90, 180, 270].map(|a| Entry::new(a, format!("{a}°")));
-            Segmented::new(tl!("Rotation"), Bind::bound(&mut s.rotation), &rotations).size(ControlSize::Sm).show(ui);
+            for angle in [0, 90, 180, 270] {
+                if layout_button(ui, s.rotation == angle, format!("{angle}°")).clicked() {
+                    s.rotation = angle;
+                }
+            }
         });
         ui.horizontal(|ui| {
             ui.label(tl!("Mirror"));
-            let mirrors = [
-                Entry::new(0, tl!("None")),
-                Entry::new(1, tl!("Horizontal")).icon(IconId::new("flip-vertical-2")),
-                Entry::new(2, tl!("Vertical")).icon(IconId::new("flip-horizontal-2")),
-            ];
-            let mirror = if s.mirror {
-                1
-            } else if s.mirror_vertical {
-                2
-            } else {
-                0
-            };
-            if let Some(&next) = Segmented::new(tl!("Mirror"), Bind::given(mirror), &mirrors).size(ControlSize::Sm).show(ui).events.committed() {
-                s.mirror = next == 1;
-                s.mirror_vertical = next == 2;
+            for (label, horizontal, vertical) in [(tl!("None"), false, false), (tl!("Horizontal"), true, false), (tl!("Vertical"), false, true)] {
+                if layout_button(ui, (s.mirror, s.mirror_vertical) == (horizontal, vertical), label).clicked() {
+                    (s.mirror, s.mirror_vertical) = (horizontal, vertical);
+                }
             }
         });
         field(ui, tl!("X from margin"), &mut s.x_mm, "mm", 0.0..=MAX_WIDTH_MM);
@@ -221,6 +212,10 @@ impl Review {
         field(ui, tl!("Curve tolerance"), &mut s.tolerance_mm, "mm", 0.01..=1.);
         ui.checkbox(&mut s.optimise, tl!("Optimise travel"));
     }
+}
+
+fn layout_button(ui: &mut Ui, selected: bool, label: impl Into<egui::WidgetText>) -> egui::Response {
+    ui.add(egui::Button::new(label.into()).selected(selected).wrap_mode(egui::TextWrapMode::Extend))
 }
 
 fn select<T: craft::behavior::Value>(ui: &mut Ui, label: &'static str, value: &mut T, entries: &[Entry<T>]) {
