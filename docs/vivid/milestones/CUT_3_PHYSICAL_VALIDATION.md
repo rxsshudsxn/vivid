@@ -49,3 +49,9 @@ Roland’s [GS-24 cuttable-area table](https://files.rolanddga.com/files/gs-24_u
 The Windows **Get from Machine** button is documented for this model. The public operator manual does not specify its USB request, framing, units, field order or reply format. The standard USB printer ID and the CAMM-GL hard-clip request tested to date did not return width or feed on the connected unit.
 
 For [Roland DG support](https://www.rolanddg.com.au/support/gs24-support-form), request the GS-24 read-only USB transaction or a documented native API for the current cutting area, with the reply layout, units, axis order and unknown-feed indication. Ask whether the operator-set origin is available independently. Once documented, validate the reply directly against the cutter display on two different measured sheets and check the roll case separately. Use only Vivid's own communication for these tests.
+
+### Cutter review layout
+
+Send to Cutter shows the toolpath, device and material controls, and layout and cutting settings together. Rotation uses four quarter-turn buttons. Mirror offers horizontal and vertical reflection. The job starts at 100% scale. Scaling and reflection take place before rotation and placement. The material margins and copy spacing stay in millimetres. Align to margin clears the two placement offsets. These are job settings on the review snapshot, independent of the Design artwork and the cutter’s physical origin.
+
+The macOS accessibility check found all 30 review controls inside the window at both 1440 × 900 and 800 × 500, and all 31 controls during mock confirmation at 800 × 500. Neither screen needed a scrollbar. Rotating K27 by 90° changed its dimensions from 116.88 × 172.68 mm to 172.68 × 116.88 mm. With vertical reflection selected, the mock received all 1,333 previewed bytes for its three paths.

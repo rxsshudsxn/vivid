@@ -138,9 +138,10 @@ impl Panel {
                     self.pending = Some(Pending::Probe(d, task(app, ui.ctx(), "cutter-probe", move || probe(d))));
                 }
                 #[cfg(target_os = "macos")]
-                if let Some(Device::Usb(id)) = self.selected
-                    && self.ready
-                    && ui.button(tl!("Read cutting limits")).clicked()
+                if ui
+                    .add_enabled(self.ready && matches!(self.selected, Some(Device::Usb(_))), egui::Button::new(tl!("Read cutting limits")))
+                    .clicked()
+                    && let Some(Device::Usb(id)) = self.selected
                 {
                     self.limits = None;
                     self.confirm = false;
@@ -173,7 +174,10 @@ impl Panel {
             return;
         }
         let Some(device) = self.selected else {
-            ui.weak(tl!("Choose a device to send this job."));
+            ui.horizontal_wrapped(|ui| {
+                ui.add_enabled(false, egui::Button::new(tl!("Review transmission…")));
+                ui.weak(tl!("Choose a device to send this job."));
+            });
             return;
         };
         let local = !app.automation_asked();
@@ -187,8 +191,10 @@ impl Panel {
             }
             return;
         }
-        ui.strong(if test { tl!("Confirm calibration job") } else { tl!("Confirm cutting job") });
-        ui.label(format!("{} · {:.2} × {:.2} mm · {}", device.name(), s.width_mm, s.length_mm, tl!("machine speed and force")));
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(if test { tl!("Confirm calibration job") } else { tl!("Confirm cutting job") });
+            ui.label(format!("{} · {:.2} × {:.2} mm · {}", device.name(), s.width_mm, s.length_mm, tl!("machine speed and force")));
+        });
         if device != Device::Mock {
             ui.checkbox(&mut self.cleared, tl!("Material, origin and ROTATE 0° checked. The cutter is clear to move."));
         }

@@ -722,6 +722,31 @@ fn cutter_deduplicates_reversed_and_rotated_paths_after_device_rounding() {
 }
 
 #[test]
+fn cutter_scales_and_reflects_final_vertices_about_the_piece_before_placement() {
+    use crate::cmd::cutter::{Settings, Source, prepare};
+    let (s, _) = drawing("M0 0L7 19L30 11");
+    let ids = &s.doc().unwrap().selection.objects;
+    let doc = &s.doc().unwrap().doc;
+    let mut settings = Settings { source: Source::SelectedArtwork, optimise: false, ..Settings::default() };
+    let original = prepare(doc, ids, &settings).unwrap();
+    settings.scale_percent = 200.;
+    settings.mirror_vertical = true;
+    settings.y_mm = 5.;
+    let reflected = prepare(doc, ids, &settings).unwrap();
+    let max_y = original.job.paths()[0].iter().map(|p| p.1).max().unwrap();
+    let mut expected: Vec<_> = original.job.paths()[0].iter().map(|&(x, y)| (2 * x, 2 * (max_y - y) + 200)).collect();
+    let mut actual = reflected.job.paths()[0].clone();
+    expected.sort();
+    actual.sort();
+    assert_eq!(actual.len(), expected.len());
+    for ((x, y), (a, b)) in actual.iter().zip(expected) {
+        assert!((x - a).abs() <= 1 && (y - b).abs() <= 2);
+    }
+    settings.width_mm = original.dimensions[0] * 1.5;
+    assert!(prepare(doc, ids, &settings).is_err());
+}
+
+#[test]
 fn cutter_preserves_open_geometry_under_a_painted_clipping_mask() {
     let (mut s, line) = drawing("M0 20Q50 70 100 20");
     let mask = s.execute("path.create", &json!({"d":"M10 10H90V70H10Z"})).unwrap()["id"].clone();

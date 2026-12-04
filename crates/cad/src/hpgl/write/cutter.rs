@@ -8,7 +8,8 @@ pub struct Centerlines {
 }
 
 pub fn centerlines(doc: &Document, tolerance_pt: f64) -> Result<Centerlines, String> {
-    if !TOLERANCE_RANGE.contains(&tolerance_pt) {
+    // Source-space flattening can be ten times finer at the maximum cutter enlargement.
+    if !(TOLERANCE_RANGE.start() / 10.0..=f64::MAX).contains(&tolerance_pt) {
         return Err("Curve tolerance is outside the supported range.".into());
     }
     let shown = plotted(&doc.layers, false).map(|layers| {
@@ -20,7 +21,7 @@ pub fn centerlines(doc: &Document, tolerance_pt: f64) -> Result<Centerlines, Str
     if doc.layers.iter().any(|layer| vectorcraft_effects::needs_bake(layer)) {
         return Err("This selection contains live appearance effects. Choose an explicit cut boundary.".into());
     }
-    let mut walk = Walk::new(doc, Rect::ZERO, tolerance_pt);
+    let mut walk = Walk::new(doc, Rect::ZERO, tolerance_pt.min(*TOLERANCE_RANGE.end()));
     walk.cutter = true;
     for layer in &doc.layers {
         walk.node(layer, false);

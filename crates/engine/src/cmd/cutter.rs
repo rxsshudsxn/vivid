@@ -31,6 +31,8 @@ pub struct Settings {
     pub y_mm: f64,
     pub rotation: i32,
     pub mirror: bool,
+    pub mirror_vertical: bool,
+    pub scale_percent: f64,
     pub copies: u32,
     pub spacing_mm: f64,
     pub passes: u32,
@@ -50,6 +52,8 @@ impl Default for Settings {
             y_mm: 0.,
             rotation: 0,
             mirror: false,
+            mirror_vertical: false,
+            scale_percent: 100.,
             copies: 1,
             spacing_mm: 5.,
             passes: 1,
@@ -220,17 +224,19 @@ pub fn prepare(doc: &Document, ids: &[NodeId], s: &Settings) -> Result<Plan> {
     let valid_material = s.width_mm > 0. && s.width_mm <= MAX_WIDTH_MM && s.length_mm > 0. && s.length_mm <= MAX_LENGTH_MM;
     let valid_offsets = [s.margin_mm, s.spacing_mm, s.x_mm, s.y_mm].iter().all(|n| (0.0..=MAX_LENGTH_MM).contains(n));
     if !valid_material
+        || !(1.0..=1000.0).contains(&s.scale_percent)
         || !valid_offsets
         || !(1..=1000).contains(&s.copies)
         || !(1..=10).contains(&s.passes)
         || ![0, 90, 180, 270].contains(&s.rotation)
         || !(0.01..=1.).contains(&s.tolerance_mm)
     {
-        return Err(issue("Check material dimensions, margins, position, copies, rotation, passes and curve tolerance."));
+        return Err(issue("Check material dimensions, margins, position, copies, scale, rotation, passes and curve tolerance."));
     }
     let (snapshot, sheet) = source(doc, ids, s)?;
     cancel::check()?;
-    let geometry = centerlines(&snapshot, s.tolerance_mm * mm).map_err(issue)?;
+    let scale = s.scale_percent / 100.;
+    let geometry = centerlines(&snapshot, s.tolerance_mm * mm / scale).map_err(issue)?;
     let mut colours: Vec<_> = geometry.paths.iter().map(|p| p.0).collect();
     colours.sort_unstable();
     colours.dedup();
@@ -250,7 +256,7 @@ pub fn prepare(doc: &Document, ids: &[NodeId], s: &Settings) -> Result<Plan> {
         bounds = bounds.union_pt(p);
     }
     let frame = if sheet { snapshot.artboards.first().ok_or_else(|| issue("Missing sheet."))?.rect } else { bounds };
-    let (w, h) = (frame.width() / mm, frame.height() / mm);
+    let (w, h) = (frame.width() / mm * scale, frame.height() / mm * scale);
     let (width, height) = if s.rotation % 180 != 0 { (h, w) } else { (w, h) };
     let x0 = s.margin_mm + s.x_mm;
     let y0 = s.margin_mm + s.y_mm;
@@ -277,8 +283,11 @@ pub fn prepare(doc: &Document, ids: &[NodeId], s: &Settings) -> Result<Plan> {
         for line in &paths {
             let mut q = Vec::with_capacity(line.len());
             for &Point { x, y } in line {
-                let mut u = (x - frame.x0) / mm;
-                let v = (frame.y1 - y) / mm;
+                let mut u = (x - frame.x0) / mm * scale;
+                let mut v = (frame.y1 - y) / mm * scale;
+                if s.mirror_vertical {
+                    v = h - v;
+                }
                 if s.mirror {
                     u = w - u;
                 }
@@ -337,11 +346,11 @@ fn read_plan(s: &Session, p: &Value) -> Result<Plan> {
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(query "cutter.prepare","Prepare cutter job",[],None,"{settings?: {source?, widthMm?, lengthMm?, marginMm?, xMm?, yMm?, rotation?: degrees counter-clockwise (0|90|180|270), mirror?, copies?, spacingMm?, passes?, toleranceMm?, optimise?, layer?, colour?}} review integer vertices, dimensions, and RGB preview colours",has_doc,|s:&mut Session,p:&Value|{
+        cmd!(query "cutter.prepare","Prepare cutter job",[],None,"{settings?: {source?, widthMm?, lengthMm?, marginMm?, xMm?, yMm?, rotation?: degrees counter-clockwise (0|90|180|270), mirror?, mirrorVertical?, scalePercent?: 1..1000 (default 100), copies?, spacingMm?, passes?, toleranceMm?, optimise?, layer?, colour?}} review integer vertices, dimensions, and RGB preview colours",has_doc,|s:&mut Session,p:&Value|{
             let plan=read_plan(s,p)?;
             Ok(json!({"unitsPerMm":UNITS_PER_MM,"paths":plan.job.paths(),"dimensionsMm":plan.dimensions,"warnings":plan.warnings,"duplicatesRemoved":plan.removed,"colours":plan.colours,"bytes":plan.job.encode().len()}))
         }),
-        cmd!(query "cutter.proof","Proof cutter job",[],None,"{settings?: {source?, widthMm?, lengthMm?, marginMm?, xMm?, yMm?, rotation?: degrees counter-clockwise (0|90|180|270), mirror?, copies?, spacingMm?, passes?, toleranceMm?, optimise?, layer?, colour?}} return a full-size SVG proof and matching CAMM command stream without device access",has_doc,|s:&mut Session,p:&Value|{
+        cmd!(query "cutter.proof","Proof cutter job",[],None,"{settings?: {source?, widthMm?, lengthMm?, marginMm?, xMm?, yMm?, rotation?: degrees counter-clockwise (0|90|180|270), mirror?, mirrorVertical?, scalePercent?: 1..1000 (default 100), copies?, spacingMm?, passes?, toleranceMm?, optimise?, layer?, colour?}} return a full-size SVG proof and matching CAMM command stream without device access",has_doc,|s:&mut Session,p:&Value|{
             let plan=read_plan(s,p)?;
             let commands = String::from_utf8(plan.job.encode()).map_err(|e| issue(e.to_string()))?;
             Ok(json!({"svg":plan.job.preview_svg(),"commands":commands,"warnings":plan.warnings}))

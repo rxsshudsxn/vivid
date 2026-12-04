@@ -2,9 +2,11 @@
 mod device;
 mod preview;
 use crate::{VectorcraftApp, file_asks};
+use craft::behavior::IconId;
 use craft::host::{PickRequest, Picked};
+use craft::theme::ControlSize;
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, Sizing};
-use craft::ui::pickers::Select;
+use craft::ui::{choice::Segmented, pickers::Select};
 use egui::{Context, Ui};
 use std::sync::{Arc, OnceLock};
 use vectorcraft_cutter::{Job, MAX_LENGTH_MM, MAX_WIDTH_MM};
@@ -129,15 +131,18 @@ impl Review {
         });
     }
 
-    fn controls(&mut self, ui: &mut Ui) {
+    fn material(&mut self, ui: &mut Ui) {
         ui.strong(tl!("Material"));
         field(ui, tl!("Usable width"), &mut self.settings.width_mm, "mm", 0.025..=MAX_WIDTH_MM);
         field(ui, tl!("Available length"), &mut self.settings.length_mm, "mm", 0.025..=MAX_LENGTH_MM);
         if self.calibration {
             ui.label(tl!("Calibration uses a fixed 5 mm inset."));
-            return;
+        } else {
+            field(ui, tl!("Material margin"), &mut self.settings.margin_mm, "mm", 0.0..=MAX_LENGTH_MM);
         }
-        field(ui, tl!("Material margin"), &mut self.settings.margin_mm, "mm", 0.0..=MAX_LENGTH_MM);
+    }
+
+    fn artwork(&mut self, ui: &mut Ui) {
         ui.separator();
         let s = &mut self.settings;
         let scopes = [Source::Output, Source::SelectedPieces, Source::SelectedArtwork, Source::Layer].map(|source| {
@@ -161,34 +166,70 @@ impl Review {
                 ui.label(format!("{} {}", ids.len(), tl!("selected")));
             }
         }
-        ui.collapsing(tl!("Layout and cut settings"), |ui| {
+        let choices = self.proof.get().and_then(|v| v.as_ref().ok()).map(|p| p.plan.colours.as_slice()).unwrap_or_default();
+        let mut colours = vec![Entry::new(None, tl!("All colours"))];
+        colours.extend(choices.iter().map(|&c| Entry::new(Some(c), hex(c))));
+        select(ui, tl!("Colour"), &mut s.colour, &colours);
+    }
+
+    fn layout(&mut self, ui: &mut Ui) {
+        let s = &mut self.settings;
+        ui.strong(tl!("Layout"));
+        field(ui, tl!("Scale"), &mut s.scale_percent, "%", 1.0..=1000.0);
+        ui.horizontal(|ui| {
+            ui.label(tl!("Rotate"));
             let rotations = [0, 90, 180, 270].map(|a| Entry::new(a, format!("{a}°")));
-            select(ui, tl!("Rotation"), &mut s.rotation, &rotations);
-            ui.checkbox(&mut s.mirror, tl!("Mirror horizontally"));
-            field(ui, tl!("X from margin"), &mut s.x_mm, "mm", 0.0..=MAX_WIDTH_MM);
-            field(ui, tl!("Y from margin"), &mut s.y_mm, "mm", 0.0..=MAX_LENGTH_MM);
-            let mut copies = f64::from(s.copies);
-            field(ui, tl!("Copies"), &mut copies, "", 1.0..=1000.);
-            s.copies = copies.round() as u32;
-            field(ui, tl!("Copy spacing"), &mut s.spacing_mm, "mm", 0.0..=MAX_LENGTH_MM);
-            let mut passes = f64::from(s.passes);
-            field(ui, tl!("Passes"), &mut passes, "", 1.0..=10.);
-            s.passes = passes.round() as u32;
-            field(ui, tl!("Curve tolerance"), &mut s.tolerance_mm, "mm", 0.01..=1.);
-            ui.checkbox(&mut s.optimise, tl!("Optimise travel"));
-            let choices = self.proof.get().and_then(|v| v.as_ref().ok()).map(|p| p.plan.colours.as_slice()).unwrap_or_default();
-            let mut colours = vec![Entry::new(None, tl!("All colours"))];
-            colours.extend(choices.iter().map(|&c| Entry::new(Some(c), hex(c))));
-            select(ui, tl!("Colour"), &mut s.colour, &colours);
+            Segmented::new(tl!("Rotation"), Bind::bound(&mut s.rotation), &rotations).size(ControlSize::Sm).show(ui);
         });
+        ui.horizontal(|ui| {
+            ui.label(tl!("Mirror"));
+            let mirrors = [
+                Entry::new(0, tl!("None")),
+                Entry::new(1, tl!("Horizontal")).icon(IconId::new("flip-vertical-2")),
+                Entry::new(2, tl!("Vertical")).icon(IconId::new("flip-horizontal-2")),
+            ];
+            let mirror = if s.mirror {
+                1
+            } else if s.mirror_vertical {
+                2
+            } else {
+                0
+            };
+            if let Some(&next) = Segmented::new(tl!("Mirror"), Bind::given(mirror), &mirrors).size(ControlSize::Sm).show(ui).events.committed() {
+                s.mirror = next == 1;
+                s.mirror_vertical = next == 2;
+            }
+        });
+        field(ui, tl!("X from margin"), &mut s.x_mm, "mm", 0.0..=MAX_WIDTH_MM);
+        field(ui, tl!("Y from margin"), &mut s.y_mm, "mm", 0.0..=MAX_LENGTH_MM);
+        if ui.add_enabled(s.x_mm != 0. || s.y_mm != 0., egui::Button::new(tl!("Align to margin"))).clicked() {
+            s.x_mm = 0.;
+            s.y_mm = 0.;
+        }
+        let mut copies = f64::from(s.copies);
+        field(ui, tl!("Copies"), &mut copies, "", 1.0..=1000.0);
+        s.copies = copies.round() as u32;
+        field(ui, tl!("Copy spacing"), &mut s.spacing_mm, "mm", 0.0..=MAX_LENGTH_MM);
+    }
+
+    fn cut_settings(&mut self, ui: &mut Ui) {
+        ui.strong(tl!("Cut settings"));
+        let s = &mut self.settings;
+        let mut passes = f64::from(s.passes);
+        field(ui, tl!("Passes"), &mut passes, "", 1.0..=10.);
+        s.passes = passes.round() as u32;
+        field(ui, tl!("Curve tolerance"), &mut s.tolerance_mm, "mm", 0.01..=1.);
+        ui.checkbox(&mut s.optimise, tl!("Optimise travel"));
     }
 }
 
 fn select<T: craft::behavior::Value>(ui: &mut Ui, label: &'static str, value: &mut T, entries: &[Entry<T>]) {
-    ui.label(label);
-    if let Some(next) = Select::new(label, Bind::given(value.clone()), entries).sizing(Sizing::FillWidth).show(ui).value() {
-        *value = next.clone();
-    }
+    ui.horizontal(|ui| {
+        ui.label(label);
+        if let Some(next) = Select::new(label, Bind::given(value.clone()), entries).size(ControlSize::Sm).sizing(Sizing::FillWidth).show(ui).value() {
+            *value = next.clone();
+        }
+    });
 }
 
 fn scope(s: &Source) -> &'static str {
@@ -204,9 +245,24 @@ fn hex([r, g, b]: [u8; 3]) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 fn field(ui: &mut Ui, label: &'static str, v: &mut f64, unit: &'static str, range: std::ops::RangeInclusive<f64>) {
-    if let Some(value) = super::measurement(ui, label, *v, unit, range) {
-        *v = value;
-    }
+    use craft::ui::text::{NumberField, StepArrows};
+    ui.horizontal(|ui| {
+        ui.label(label);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if let Some(Some(next)) = NumberField::new(label, Bind::given(Some(*v)))
+                .size(ControlSize::Sm)
+                .step_arrows(StepArrows::Leading)
+                .step(if *range.end() <= 1. { 0.01 } else { 1. })
+                .unit(unit)
+                .range(range)
+                .show(ui)
+                .events
+                .committed()
+            {
+                *v = *next;
+            }
+        });
+    });
 }
 
 fn export(app: &mut VectorcraftApp, proof: &Proof) {
@@ -261,8 +317,9 @@ pub(crate) fn show(app: &mut VectorcraftApp, ctx: &Context) {
         return;
     }
     let area = ctx.content_rect().size();
-    let width = (area.x - 56.).clamp(200., 900.);
-    let height = (area.y - 190.).clamp(130., 510.);
+    let width = (area.x - 40.).clamp(240., 1060.);
+    let short = area.y < 650.;
+    let height = if short { (area.y - 365.).clamp(90., 200.) } else { (area.y - 250.).clamp(200., 420.) };
     let frame =
         egui::Frame::window(&ctx.global_style()).inner_margin(ctx.global_style().spacing.window_margin + ctx.global_style().spacing.window_margin);
     let modal = egui::Modal::new(egui::Id::unique("output.cutter.review")).frame(frame).show(ctx, |ui| {
@@ -275,39 +332,33 @@ pub(crate) fn show(app: &mut VectorcraftApp, ctx: &Context) {
         let proof = r.proof.clone();
         let mut refresh = false;
         let travel = r.travel;
-        let mut controls = |ui: &mut Ui| {
-            ui.add_enabled_ui(!busy, |ui| {
-                r.device.controls(app, ui, &mut r.settings);
-                ui.separator();
-                r.controls(ui);
-                ui.separator();
-                if ui.button(if r.calibration { tl!("Review artwork") } else { tl!("Test cut…") }).clicked() {
+        ui.add_enabled_ui(!busy, |ui| {
+            ui.columns_const(|[preview, material, layout]| {
+                preview::draw(preview, &old, proof.get(), height, was_test, travel);
+                preview.checkbox(&mut r.travel, tl!("Show tool-up travel"));
+                if preview.button(if r.calibration { tl!("Review artwork") } else { tl!("Test cut…") }).clicked() {
                     r.calibration = !r.calibration;
                 }
-                ui.checkbox(&mut r.travel, tl!("Show tool-up travel"));
-                if r.device.consumed() && ui.button(tl!("Prepare another job")).clicked() {
+                if r.device.consumed() && preview.button(tl!("Prepare another job")).clicked() {
                     refresh = true;
                 }
-            });
-        };
-        if width >= 600. {
-            ui.allocate_ui_with_layout(egui::vec2(width, height), egui::Layout::left_to_right(egui::Align::Min), |ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(width - 282.);
-                    preview::draw(ui, &old, proof.get(), height, was_test, travel);
+                if short {
+                    preview.separator();
+                    preview.add_enabled_ui(!r.calibration, |ui| r.cut_settings(ui));
+                }
+                r.device.controls(app, material, &mut r.settings);
+                material.separator();
+                r.material(material);
+                material.add_enabled_ui(!r.calibration, |ui| r.artwork(ui));
+                layout.add_enabled_ui(!r.calibration, |ui| {
+                    r.layout(ui);
+                    if !short {
+                        ui.separator();
+                        r.cut_settings(ui);
+                    }
                 });
-                ui.add_space(8.);
-                ui.vertical(|ui| {
-                    ui.set_width(252.);
-                    egui::ScrollArea::vertical().id_salt("cutter-options").max_height(height).show(ui, &mut controls);
-                });
             });
-        } else {
-            egui::ScrollArea::vertical().max_height(height).show(ui, |ui| {
-                preview::draw(ui, &old, proof.get(), height * 0.6, was_test, travel);
-                controls(ui);
-            });
-        }
+        });
         if old != r.settings || was_test != r.calibration || refresh {
             r.prepare(app, ctx);
         }
