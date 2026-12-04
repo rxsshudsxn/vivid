@@ -20,7 +20,7 @@ pub(super) fn home(app: &mut VectorcraftApp, ui: &mut Ui, rect: egui::Rect) {
         &mut page,
         |env| env.motion = Some(MotionMode::Off),
         |ui| {
-            egui::ScrollArea::vertical().id_salt("vivid-project-home").show(ui, |ui| {
+            egui::ScrollArea::vertical().auto_shrink([false, false]).id_salt(("vivid-project-home", folders::current_path(ui))).show(ui, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.allocate_ui_with_layout(egui::vec2(width.min(ui.available_width()), 0.), egui::Layout::top_down(egui::Align::Min), |ui| {
                         ui.add_space(gutter * 0.7);

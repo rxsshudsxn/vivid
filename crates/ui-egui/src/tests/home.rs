@@ -196,6 +196,9 @@ fn home_folder_shortcuts_browse_local_subfolders_and_open_files() {
     let root = std::env::temp_dir().join(format!("vivid-home-library-{}", std::process::id()));
     let child = root.join("Decals");
     std::fs::create_dir_all(&child).unwrap();
+    for n in 1..=24 {
+        std::fs::create_dir_all(root.join(format!("Kit {n:02}"))).unwrap();
+    }
     std::fs::write(child.join("Panel.SVG"), b"<svg/>").unwrap();
     std::fs::write(child.join("Notes.txt"), b"notes").unwrap();
     let mut app = app_with_doc();
@@ -217,6 +220,10 @@ fn home_folder_shortcuts_browse_local_subfolders_and_open_files() {
         assert!(home.shows(label), "folder contains {label}");
     };
     wait(&mut home, "Decals");
+    home.room(egui::vec2(900.0, 720.0)).frame();
+    assert!(home.shows("Kit 10"), "the folder list uses the space below the header");
+    home.room(egui::vec2(1000.0, 1800.0)).frame();
+    assert!(home.shows("Kit 24"), "resizing reveals the last row without scrolling");
     home.click("Decals");
     wait(&mut home, "Panel.SVG");
     assert!(!home.shows("Notes.txt"));

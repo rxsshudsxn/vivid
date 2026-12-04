@@ -23,6 +23,10 @@ fn key() -> egui::Id {
     egui::Id::unique("vivid-home-directory")
 }
 
+pub(super) fn current_path(ui: &Ui) -> Option<PathBuf> {
+    ui.data_mut(|m| m.get_temp::<Directory>(key()).map(|dir| dir.path))
+}
+
 fn visit(app: &VectorcraftApp, ctx: &egui::Context, root: PathBuf, path: PathBuf) {
     let dir = Directory { root, path, entries: Arc::default() };
     let read_path = dir.path.clone();
@@ -155,23 +159,46 @@ pub(super) fn browser(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
             ui.weak(tl!("No subfolders or supported project files in this folder."));
         }
         Some(Ok(rows)) => {
-            egui::ScrollArea::vertical().id_salt((&dir.path, "entries")).max_height(ui.available_height().max(128.)).show_rows(
-                ui,
-                ui.spacing().interact_size.y,
-                rows.len(),
-                |ui, range| {
-                    for e in &rows[range] {
-                        if file_access::check_read(&e.path.to_string_lossy()).is_ok() && file_button(ui, &e.path, e.folder, None).clicked() {
-                            if e.folder {
-                                visit(app, ui.ctx(), dir.root.clone(), e.path.clone());
-                            } else {
-                                let _ = crate::io::open_reporting(app, &e.path.to_string_lossy());
-                            }
-                        }
-                    }
-                },
-            );
+            entries(app, ui, &dir, rows);
         }
     }
     true
+}
+
+// The page owns scrolling. Measure the first button so offscreen rows occupy exactly
+// the same space as visible rows at the current theme density and interface scale.
+fn entries(app: &mut VectorcraftApp, ui: &mut Ui, dir: &Directory, rows: &[Entry]) {
+    let mut entries = rows.iter();
+    let Some(first) = entries.find(|entry| file_access::check_read(&entry.path.to_string_lossy()).is_ok()) else { return };
+    let top = ui.cursor().top();
+    entry_button(app, ui, dir, first);
+    let stride = ui.cursor().top() - top;
+    if stride <= 0. {
+        return;
+    }
+    let rows = entries.as_slice();
+    let start_y = ui.cursor().top();
+    let clip = ui.clip_rect();
+    let start = (((clip.top() - start_y) / stride).floor() as usize).saturating_sub(1).min(rows.len());
+    let end = (((clip.bottom() - start_y) / stride).ceil() as usize).saturating_add(1).clamp(start, rows.len());
+    ui.add_space(start as f32 * stride);
+    ui.skip_ahead_auto_ids(start);
+    for entry in &rows[start..end] {
+        if file_access::check_read(&entry.path.to_string_lossy()).is_ok() {
+            entry_button(app, ui, dir, entry);
+        } else {
+            ui.add_space(stride);
+        }
+    }
+    ui.add_space((rows.len() - end) as f32 * stride);
+}
+
+fn entry_button(app: &mut VectorcraftApp, ui: &mut Ui, dir: &Directory, entry: &Entry) {
+    if file_button(ui, &entry.path, entry.folder, None).clicked() {
+        if entry.folder {
+            visit(app, ui.ctx(), dir.root.clone(), entry.path.clone());
+        } else {
+            let _ = crate::io::open_reporting(app, &entry.path.to_string_lossy());
+        }
+    }
 }
