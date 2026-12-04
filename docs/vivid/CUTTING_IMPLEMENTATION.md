@@ -1,0 +1,54 @@
+# Native vinyl cutting
+
+## CUT-0 · connectivity and calibration
+
+Base commit `15f91a9f6b`. The diagnostic is part of the bundled `vivid-cli`. The reusable Rust crate `vectorcraft-cutter` owns the integer job, validation, calibration encoder, bounded transmission and mock receiver. Its macOS adapter owns USB handles. Discovery and probe are separate from sending. No document or profile is modified.
+
+### Hardware observations on Apple Silicon
+
+Before connection the native discovery returned no match. After connecting the GS-24, the OS registry identified the device. A sandboxed device open failed with IOKit error 0xe00002be. The same bundled executable outside the development sandbox opened it. Reported USB vendor/product **0b75:0405**, configuration **1**, interface **0**, alternate **0**, class/subclass/protocol **07/01/02**. Bulk OUT **0x01** and bulk IN **0x82** each advertised a 64-byte maximum packet. The diagnostic claimed the interface, opened the OUT endpoint and released both. This test sent zero cutting bytes. The implementation resolves the actual descriptors on every connection. The registry ID is transient.
+
+### Protocol and transport evidence
+
+- Roland specifies USB 2.0 full speed, CAMM-GL III, 0.025 mm per software unit, and a 584 × 25,000 mm maximum cutting area. Speed 10–500 mm/s and force 30–350 gf are limits. Job generation leaves speed, force, blade offset and origin to the machine. The 1,230 mm shop print sheet exceeds this cutter's maximum width. [GS-24 specifications](https://downloadcenter.rolanddg.com/contents/manuals/GS-24_Mac_Manual_EN/GS-24_USE_EN_13.html)
+- The manufacturer’s ROTATE diagram places the origin at lower left for 0°, X right and Y up on the material. At 90° the coordinate frame changes. The operator verifies the setting. [GS-24 axes](https://downloadcenter.rolanddg.com/contents/manuals/GS-24_Mac_Manual_EN/GS-24_USE_EN_09_3_11_3.html)
+- Roland documents absolute positioning and pen moves in its CAMM command family. An earlier CAMM-GL III cutter lists PA, PU and PD. The GS-24 specifications name CAMM-GL III but provide no per-instruction compatibility table. The calibration uses only this candidate subset of HP-GL, with one integer coordinate pair per move. It emits no initialize, home, select-pen, velocity, force, feed-out or reset instruction. Actual motion confirms model-specific interpretation. [Roland instruction support chart](https://downloadcenter.rolanddg.com/contents/manuals/PNC-960%2B910_USE_E_R5.pdf) · [Roland command reference](https://downloadcenter.rolanddg.com/contents/manuals/CAMM-GL2_PRO_EN_R1.pdf)
+- Inkcut's public device table identifies this exact model as a printer transport. Its public setup separates driver, connection and protocol, and describes raw printer queues on macOS. This is evidence for investigating USB printer class. Its GPL implementation and profiles were excluded under the repository clean-room rule. [Supported devices](https://github.com/inkcut/inkcut/blob/master/docs/supported-devices.md) · [Device setup](https://github.com/inkcut/inkcut/blob/master/docs/device-setup.md)
+- USB printer class specifies protocol 1 (unidirectional) and 2 (bidirectional) print data on bulk OUT. The diagnostic opens exactly one eligible endpoint in alternate zero on an identified GS-24. Unknown or ambiguous interfaces fail closed. No guessed VID, PID or endpoint is used. The implementation neither installs a system extension nor seizes the device from another driver. [USB-IF printer class 1.1](https://www.usb.org/sites/default/files/usbprint11a021811.pdf)
+- Selected `nusb` with the operating system's IOKit back end. It provides a safe Rust interface to discovery, descriptors, claims and bulk transfers. Direct IOUSBHost/IOKit bindings would require additional platform code. Linking libusb brings LGPL and distribution requirements outside repository rules. A CUPS raw queue requires local configuration and can spool or retry independently of Vivid. The development build uses neither. [nusb](https://docs.rs/nusb/0.2.9/nusb/) · [Apple IOUSBHost](https://developer.apple.com/documentation/iousbhost) · [libusb](https://libusb.info/) · [CUPS submission](https://openprinting.github.io/cups/doc/man-lp.html)
+- All three new locked dependencies have an allowed MIT licence option. Exact versions, attribution and notices are in ATTRIBUTION.md and NOTICE. No external application, driver installation or scripting runtime is required.
+
+### Reproduce the calibration
+
+From the repository root on macOS:
+
+```sh
+cargo xtask bundle
+cli="$PWD/dist/Vivid.app/Contents/MacOS/vivid-cli"
+"$cli" cutter discover
+"$cli" cutter dry-run
+"$cli" cutter preview-test calibration.svg
+"$cli" cutter export-test calibration.plt
+```
+
+Exports require new filenames. The 60 × 60 mm preview places a 50 × 50 mm square 5 mm from each axis, with a concentric 25 mm diameter circle. The circle runs first. The paths close explicitly, the final command lifts the tool, and the preview reads the same integer vertices as the encoder. The dry run received all 800 bytes. Each chunk is submitted at most once, at most 256 bytes at a time. A short transfer, disconnect or three-second timeout ends submission and reports the confirmed prefix. Buffered movement can continue. Stop the machine at its panel. A successful write establishes host transfer only.
+
+Set `id` to the decimal registry ID from the current discovery. `"$cli" cutter probe "$id"` performs a read-only connection check. For a physical test, load a pen or scrap, set ROTATE to 0°, set the origin, and verify clearance on the machine. Use the actual usable width and available length in mm. Run `"$cli" cutter send-test "$id" "$width" "$length"`. Review and type the displayed confirmation in the terminal. Automatic replay is disabled.
+
+Record measured X and Y spans, circle diameter, closure, observed path order, any error, and control-panel state. The concentric geometry cannot reveal an axis exchange. Validate orientation separately with asymmetric geometry before production use. Cancellation under load, buffer disposition and physical completion need operator observation. Signed distribution and sandbox behaviour need separate verification.
+
+### CUT-0 verification record
+
+The native arm64 bundle built and launched. The CLI unit and integration suites passed 63 tests. The cutter suite passed three tests covering encoded coordinate replay, dimensions, closure, bounds, short writes, mid-job disconnection and cancellation. The layer check passed for 31 crates and cutter all-target Clippy passed. The preceding full UI baseline had ten inherited failures (see the Studio Grotesk report); this milestone changes no frontend code.
+
+The operator authorised exactly one calibration and confirmed 450 mm of stock width and at least 55 mm clear in the feed direction. The original registry attachment disappeared before opening; no bytes were submitted on that attempt. Discovery identified one fresh GS-24 attachment with matching descriptors. On that connection the operator-authorised job transferred **800 of 800 bytes**, once. This is a host transfer result. Physical outcome, scale and closure await the operator's report.
+
+## Integration audit and milestones
+
+| Stage | Native integration and acceptance |
+| --- | --- |
+| CUT-1 | Geometry lives in document points. The CAD HP-GL writer already handles centerlines, nested transforms, glyph outlines, clipping, adaptive flattening and ordering. Reuse its geometry independently of its generic initialization, pen selection and colour handling. Budget exhaustion or any fallback to unclipped geometry must block a cutter job. Consume prepared Output placements through `production_nest::prepared::output_preview` with only cuts enabled. Also handle the linked-mask and legacy sheet contracts in `production_cut` and `production_nest`. Normalize and validate device coordinates before encoding. Never scale a wide sheet to fit implicitly. |
+| CUT-2 | Use the existing Output Export inspector, native widgets, background workers and document snapshot model. Review the final rounded machine vertices. Tie confirmation to that snapshot, settings and attachment. |
+| CUT-3 | Physical calibration, orientation, multi-path transfer, disconnect, cancellation and stock checks. An open USB pipe provides no physical acceptance evidence. |
+| CUT-4 | Test the packaged and signed app under intended permissions, repeat on complex decals and document known device responses. |
+| CUT-5 | Consider optical registration, perforation, material presets, weeding lines and more device profiles after physical acceptance. |

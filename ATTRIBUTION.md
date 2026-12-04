@@ -15,3 +15,7 @@ The complete historical asset manifest is [ASSETS.md](ASSETS.md). These hyphenat
 | `crates/text/patterns/hyph-ml.tex` | Santhosh Thottingal | https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-ml.tex | MIT | Unmodified; full license in file |
 | `crates/text/patterns/hyph-or.tex` | Santhosh Thottingal | https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-or.tex | MIT | Unmodified; full license in file |
 | `crates/text/patterns/hyph-as.tex` | Santhosh Thottingal | https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-as.tex | MIT | Unmodified; full license in file |
+
+## Native cutter transport (macOS)
+
+The bundled CLI uses unmodified nusb 0.2.9 (Apache-2.0 OR MIT), io-kit-sys 0.5.0 (MIT OR Apache-2.0) and mach2 0.5.0 (BSD-2-Clause OR MIT OR Apache-2.0). The selected distribution licence is MIT. Their notices accompany the app in NOTICE.
