@@ -1,5 +1,6 @@
 //! Prepare immutable, full-scale device coordinates from a document snapshot. The same plan
 //! feeds the CLI, agent queries and the operator's Output review. No motion is a command.
+pub mod stock;
 use super::{CommandSpec, Result, Session, cmd, has_doc, production_cut as cut, production_nest as nest};
 use crate::EngineError;
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,9 @@ pub enum Source {
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct Settings {
     pub source: Source,
+    pub nest_to_stock: bool,
+    pub allow_rotation: bool,
+    pub stock_sheet: usize,
     pub width_mm: f64,
     pub length_mm: f64,
     pub margin_mm: f64,
@@ -45,6 +49,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             source: Source::Output,
+            nest_to_stock: false,
+            allow_rotation: true,
+            stock_sheet: 1,
             width_mm: 450.,
             length_mm: 300.,
             margin_mm: 0.,
@@ -67,6 +74,7 @@ impl Default for Settings {
 
 pub struct Plan {
     pub job: Job,
+    pub stock: Option<stock::Report>,
     pub warnings: Vec<String>,
     pub removed: usize,
     pub dimensions: [f64; 2],
@@ -233,6 +241,9 @@ pub fn prepare(doc: &Document, ids: &[NodeId], s: &Settings) -> Result<Plan> {
     {
         return Err(issue("Check material dimensions, margins, position, copies, scale, rotation, passes and curve tolerance."));
     }
+    if s.nest_to_stock {
+        return stock::plan(doc, ids, s);
+    }
     let (snapshot, sheet) = source(doc, ids, s)?;
     cancel::check()?;
     let scale = s.scale_percent / 100.;
@@ -312,6 +323,10 @@ pub fn prepare(doc: &Document, ids: &[NodeId], s: &Settings) -> Result<Plan> {
             if seen.insert(canonical(q.clone())) { placed.push(q) } else { removed += 1 }
         }
     }
+    finish(placed, s, removed, geometry.warnings, colours)
+}
+
+fn finish(mut placed: Vec<Vec<(i64, i64)>>, s: &Settings, removed: usize, warnings: Vec<String>, colours: Vec<[u8; 3]>) -> Result<Plan> {
     order(&mut placed, s.optimise).map_err(issue)?;
     let mut result = Vec::new();
     let (mut lo, mut hi) = ((i32::MAX, i32::MAX), (i32::MIN, i32::MIN));
@@ -331,7 +346,8 @@ pub fn prepare(doc: &Document, ids: &[NodeId], s: &Settings) -> Result<Plan> {
     Ok(Plan {
         job,
         removed,
-        warnings: geometry.warnings,
+        warnings,
+        stock: None,
         dimensions: [f64::from(hi.0 - lo.0) / UNITS_PER_MM, f64::from(hi.1 - lo.1) / UNITS_PER_MM],
         colours,
     })
@@ -346,14 +362,14 @@ fn read_plan(s: &Session, p: &Value) -> Result<Plan> {
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(query "cutter.prepare","Prepare cutter job",[],None,"{settings?: {source?, widthMm?, lengthMm?, marginMm?, xMm?, yMm?, rotation?: degrees counter-clockwise (0|90|180|270), mirror?, mirrorVertical?, scalePercent?: 1..1000 (default 100), copies?, spacingMm?, passes?, toleranceMm?, optimise?, layer?, colour?}} review integer vertices, dimensions, and RGB preview colours",has_doc,|s:&mut Session,p:&Value|{
+        cmd!(query "cutter.prepare","Prepare cutter job",[],None,"{settings?: {source?, nestToStock?: bool (prepared Output pieces at 100%), stockSheet?: one-based sheet number, allowRotation?, widthMm?, lengthMm?, marginMm?, xMm?, yMm?, rotation?: degrees counter-clockwise (0|90|180|270), mirror?, mirrorVertical?, scalePercent?: 1..1000 (default 100), copies?, spacingMm?, passes?, toleranceMm?, optimise?, layer?, colour?}} review integer vertices, dimensions, and RGB preview colours",has_doc,|s:&mut Session,p:&Value|{
             let plan=read_plan(s,p)?;
-            Ok(json!({"unitsPerMm":UNITS_PER_MM,"paths":plan.job.paths(),"dimensionsMm":plan.dimensions,"warnings":plan.warnings,"duplicatesRemoved":plan.removed,"colours":plan.colours,"bytes":plan.job.encode().len()}))
+            Ok(json!({"unitsPerMm":UNITS_PER_MM,"paths":plan.job.paths(),"stockNest":plan.stock,"dimensionsMm":plan.dimensions,"warnings":plan.warnings,"duplicatesRemoved":plan.removed,"colours":plan.colours,"bytes":plan.job.encode().len()}))
         }),
-        cmd!(query "cutter.proof","Proof cutter job",[],None,"{settings?: {source?, widthMm?, lengthMm?, marginMm?, xMm?, yMm?, rotation?: degrees counter-clockwise (0|90|180|270), mirror?, mirrorVertical?, scalePercent?: 1..1000 (default 100), copies?, spacingMm?, passes?, toleranceMm?, optimise?, layer?, colour?}} return a full-size SVG proof and matching CAMM command stream without device access",has_doc,|s:&mut Session,p:&Value|{
+        cmd!(query "cutter.proof","Proof cutter job",[],None,"{settings?: {source?, nestToStock?: bool (prepared Output pieces at 100%), stockSheet?: one-based sheet number, allowRotation?, widthMm?, lengthMm?, marginMm?, xMm?, yMm?, rotation?: degrees counter-clockwise (0|90|180|270), mirror?, mirrorVertical?, scalePercent?: 1..1000 (default 100), copies?, spacingMm?, passes?, toleranceMm?, optimise?, layer?, colour?}} return a full-size SVG proof and matching CAMM command stream without device access",has_doc,|s:&mut Session,p:&Value|{
             let plan=read_plan(s,p)?;
             let commands = String::from_utf8(plan.job.encode()).map_err(|e| issue(e.to_string()))?;
-            Ok(json!({"svg":plan.job.preview_svg(),"commands":commands,"warnings":plan.warnings}))
+            Ok(json!({"stockNest":plan.stock,"svg":plan.job.preview_svg(),"commands":commands,"warnings":plan.warnings}))
         }),
     ]
 }

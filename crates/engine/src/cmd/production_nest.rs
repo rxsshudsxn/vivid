@@ -1,6 +1,6 @@
 //! One saved, fixed-orientation repeat sheet. Copies are addressed by source link
 //! and one-based ordinal. Only stock settings and identities enter undo/native save.
-mod contours;
+pub(super) mod contours;
 mod pdf;
 pub mod prepared;
 pub use pdf::sheet_pdf;

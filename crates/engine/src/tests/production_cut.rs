@@ -809,3 +809,26 @@ fn cutter_orients_an_asymmetric_open_line_from_the_material_origin() {
     let rotated = prepare(doc, &ids, &Settings { rotation: 90, ..settings }).unwrap();
     assert_eq!(rotated.job.paths()[0], [(120, 200), (120, 1216), (628, 1216)]);
 }
+
+#[test]
+fn cutter_stock_uses_fresh_sheets_at_full_scale_without_repacking_print() {
+    let (mut s, group, _) = print_piece();
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"solid","mm":2,"color":"#00ffff"})).unwrap();
+    s.execute("nest.repack", &json!({"groups":[group],"widthMm":150,"marginMm":3,"gapMm":4,"copies":1,"quarterTurns":true})).unwrap();
+    let original = s.doc().unwrap().doc.clone();
+    let mut settings = json!({"nestToStock":true,"widthMm":25,"lengthMm":50,"marginMm":2,"spacingMm":3,"copies":2,"allowRotation":false});
+    assert!(s.execute("cutter.prepare", &json!({"settings":settings})).is_err());
+    settings["allowRotation"] = json!(true);
+    let first = s.execute("cutter.prepare", &json!({"settings":settings})).unwrap();
+    assert_eq!(first["stockNest"]["sheetCounts"], json!([1, 1]));
+    assert_eq!(first["stockNest"]["placements"][0]["group"], group);
+    assert_eq!(first["paths"].as_array().unwrap().len(), 2, "keep the internal cut with its perimeter");
+    assert!(first["dimensionsMm"][0].as_f64().unwrap() < first["dimensionsMm"][1].as_f64().unwrap());
+    settings["stockSheet"] = json!(2);
+    let second = s.execute("cutter.prepare", &json!({"settings":settings})).unwrap();
+    assert_eq!(first["paths"], second["paths"]);
+    assert_ne!(first["stockNest"]["placements"][0]["copy"], second["stockNest"]["placements"][0]["copy"]);
+    settings["stockSheet"] = json!(3);
+    assert!(s.execute("cutter.proof", &json!({"settings":settings})).is_err());
+    assert!(Arc::ptr_eq(&original, &s.doc().unwrap().doc));
+}

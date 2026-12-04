@@ -193,6 +193,9 @@ impl Panel {
         }
         ui.horizontal_wrapped(|ui| {
             ui.strong(if test { tl!("Confirm calibration job") } else { tl!("Confirm cutting job") });
+            if let Some(report) = proof.and_then(|p| p.plan.stock.as_ref()) {
+                ui.label(format!("{} {} / {}", tl!("Sheet"), report.sheet, report.sheet_counts.len()));
+            }
             ui.label(format!("{} · {:.2} × {:.2} mm · {}", device.name(), s.width_mm, s.length_mm, tl!("machine speed and force")));
         });
         if device != Device::Mock {
@@ -261,7 +264,10 @@ mod tests {
     #[test]
     fn a_reviewed_mock_job_requires_confirmation_and_cannot_be_submitted_twice() {
         let job = calibration().unwrap();
-        let proof = Proof { bytes: job.encode().into(), plan: Plan { job, warnings: vec![], removed: 0, dimensions: [50., 50.], colours: vec![] } };
+        let proof = Proof {
+            bytes: job.encode().into(),
+            plan: Plan { stock: None, job, warnings: vec![], removed: 0, dimensions: [50., 50.], colours: vec![] },
+        };
         let panel = Panel { selected: Some(Device::Mock), ready: true, ..Default::default() };
         let app = VectorcraftApp::new(Session::new(), Default::default());
         let mut h = egui_kittest::Harness::builder().build_ui_state(
@@ -318,7 +324,10 @@ mod tests {
     #[test]
     fn physical_submission_needs_a_local_operator_and_material_confirmation() {
         let job = calibration().unwrap();
-        let proof = Proof { bytes: job.encode().into(), plan: Plan { job, warnings: vec![], removed: 0, dimensions: [50., 50.], colours: vec![] } };
+        let proof = Proof {
+            bytes: job.encode().into(),
+            plan: Plan { stock: None, job, warnings: vec![], removed: 0, dimensions: [50., 50.], colours: vec![] },
+        };
         let panel = Panel { selected: Some(Device::Usb(0)), ready: true, confirm: true, ..Default::default() };
         let app = VectorcraftApp::new(Session::new(), Default::default());
         let mut h = egui_kittest::Harness::builder().build_ui_state(

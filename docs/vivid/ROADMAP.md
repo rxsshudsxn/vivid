@@ -19,5 +19,6 @@ Project initialisation establishes the specification, engineering rules and mile
 | Project Home | Reopen recent work and browse local project folders in a dedicated window layout. | [Home review and verification](milestones/PROJECT_HOME.md) |
 | Studio Grotesk | Apply the approved interface typography and Soft Native fields across Home, Design and Output. | [Appearance review](milestones/STUDIO_GROTESK.md) |
 | Native vinyl cutting | Prepare reviewed vector toolpaths and send them directly to a local cutter. | The GS-24 reproduced the two-shape calibration at size. K07 passed the [physical panel test](milestones/CUT_3_PHYSICAL_VALIDATION.md) on 523 × 877 mm stock through the [desktop cutter review](milestones/CUT_2_OUTPUT_REVIEW.md). [Cutting implementation](CUTTING_IMPLEMENTATION.md) |
+| Cutter-stock nesting | Pack prepared contours on fixed-size sheets independently of the print layout. | [Offline Kawasaki results on 523 × 877 mm stock](milestones/CUTTER_STOCK_NESTING.md) |
 
 Command parity, local operation, safe persistence and responsive work are acceptance conditions from their first affected milestone. Native document links remain a production prerequisite. Their implementation milestone requires separate approval.

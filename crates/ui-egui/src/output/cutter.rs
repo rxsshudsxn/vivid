@@ -119,7 +119,7 @@ impl Review {
                     // Validate the fixed 5 mm inset against the operator's actual material.
                     let paths = vectorcraft_cutter::calibration()?.paths().to_vec();
                     let job = Job::new(paths, s.width_mm, s.length_mm)?;
-                    Plan { job, dimensions: [50., 50.], warnings: Vec::new(), removed: 0, colours: Vec::new() }
+                    Plan { stock: None, job, dimensions: [50., 50.], warnings: Vec::new(), removed: 0, colours: Vec::new() }
                 } else {
                     prepare(&doc, &ids, &s).map_err(|e| e.to_string())?
                 };
@@ -165,6 +165,12 @@ impl Review {
                 ui.label(format!("{} {}", ids.len(), tl!("selected")));
             }
         }
+        if s.nest_to_stock && !matches!(s.source, Source::Output | Source::SelectedPieces) {
+            s.nest_to_stock = false;
+        }
+        if s.nest_to_stock {
+            return;
+        }
         let choices = self.proof.get().and_then(|v| v.as_ref().ok()).map(|p| p.plan.colours.as_slice()).unwrap_or_default();
         let mut colours = vec![Entry::new(None, tl!("All colours"))];
         colours.extend(choices.iter().map(|&c| Entry::new(Some(c), hex(c))));
@@ -174,6 +180,44 @@ impl Review {
     fn layout(&mut self, ui: &mut Ui) {
         let s = &mut self.settings;
         ui.strong(tl!("Layout"));
+        if prepared::present(&self.doc)
+            && matches!(s.source, Source::Output | Source::SelectedPieces)
+            && ui.checkbox(&mut s.nest_to_stock, tl!("Nest on cutter stock at 100%")).changed()
+            && s.nest_to_stock
+        {
+            s.scale_percent = 100.;
+            s.rotation = 0;
+            s.mirror = false;
+            s.mirror_vertical = false;
+            s.x_mm = 0.;
+            s.y_mm = 0.;
+            s.colour = None;
+            s.stock_sheet = 1;
+        }
+        if s.nest_to_stock {
+            ui.checkbox(&mut s.allow_rotation, tl!("Allow rotation"));
+            field(ui, tl!("Piece gap"), &mut s.spacing_mm, "mm", 0.0..=MAX_LENGTH_MM);
+            let mut copies = f64::from(s.copies);
+            field(ui, tl!("Copies per piece"), &mut copies, "", 1.0..=1000.);
+            s.copies = copies.round() as u32;
+            let report = self.proof.get().and_then(|r| r.as_ref().ok()).and_then(|p| p.plan.stock.as_ref());
+            let mut sheet = s.stock_sheet as f64;
+            field(ui, tl!("Cutter sheet"), &mut sheet, "", 1.0..=report.map_or(1000., |r| r.sheet_counts.len() as f64));
+            s.stock_sheet = sheet.round() as usize;
+            if let Some(r) = report {
+                ui.label(format!("{} {} / {} · {} {}", tl!("Sheet"), r.sheet, r.sheet_counts.len(), r.placements.len(), tl!("pieces")));
+                ui.label(r.placements.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", "));
+                if let Some(gap) = r.closest_gap_mm {
+                    ui.label(format!("{} {gap:.2} mm · {} {:.2} mm", tl!("Closest gap"), tl!("edge"), r.edge_clearance_mm));
+                } else {
+                    ui.label(format!("{} {:.2} mm", tl!("Edge clearance"), r.edge_clearance_mm));
+                }
+                if !r.unplaced.is_empty() {
+                    ui.label(format!("{}: {}", tl!("Unplaced"), r.unplaced.join(", ")));
+                }
+            }
+            return;
+        }
         field(ui, tl!("Scale"), &mut s.scale_percent, "%", 1.0..=1000.0);
         ui.horizontal(|ui| {
             ui.label(tl!("Rotate"));
@@ -261,7 +305,12 @@ fn field(ui: &mut Ui, label: &'static str, v: &mut f64, unit: &'static str, rang
 }
 
 fn export(app: &mut VectorcraftApp, proof: &Proof) {
-    let request = PickRequest::save("cutter-job").file_name("Cutting job.plt").filter("CAMM-GL III", &["plt"]).suggested_extension("plt");
+    let filename = proof
+        .plan
+        .stock
+        .as_ref()
+        .map_or_else(|| "Cutting job.plt".to_owned(), |r| format!("Cutter sheet {} of {}.plt", r.sheet, r.sheet_counts.len()));
+    let request = PickRequest::save("cutter-job").file_name(filename).filter("CAMM-GL III", &["plt"]).suggested_extension("plt");
     let bytes = proof.bytes.clone();
     file_asks::ask(app, request, file_asks::Owner::Document, move |app, picked| {
         let path = match picked {
@@ -354,6 +403,9 @@ pub(crate) fn show(app: &mut VectorcraftApp, ctx: &Context) {
                 });
             });
         });
+        if r.settings.nest_to_stock && old != r.settings && old.stock_sheet == r.settings.stock_sheet {
+            r.settings.stock_sheet = 1;
+        }
         if old != r.settings || was_test != r.calibration || refresh {
             r.prepare(app, ctx);
         }
