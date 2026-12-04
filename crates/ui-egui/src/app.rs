@@ -385,7 +385,10 @@ impl VectorcraftApp {
             self.host = Arc::new(self.host.with_lang(lang));
         }
         let native_ppp = self.ui_ctx.as_ref().map_or(1.0, |ctx| ctx.pixels_per_point() / ctx.zoom_factor());
-        let root = root_env(&self.session.prefs, native_ppp);
+        let mut root = root_env(&self.session.prefs, native_ppp);
+        if !crate::workspaces::vivid_active(&self.ui) && !menus::home_showing(self) {
+            root.sizes = theme::legacy_sizes();
+        }
         FrameInput::new(root).commands(menus::model::command_input(self)).host(self.host.clone())
     }
 

@@ -7,7 +7,7 @@ use craft::ui::buttons::{Button, ButtonOutput};
 use craft::ui::contract::{Bind, Entry, Props as _, Show as _, Sizing};
 use craft::ui::pickers::Select;
 use craft::ui::primitives::HAlign;
-use craft::ui::runtime::env::with_env;
+use craft::ui::runtime::env::{Env, with_env};
 use craft::ui::shell::{RecentSort, RecentView};
 use craft::ui::style::Variant;
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ pub(super) fn home(app: &mut VectorcraftApp, ui: &mut Ui, rect: egui::Rect) {
                         if !app.opening.pending.is_empty() {
                             ui.label(tl!("Opening project…"));
                         }
-                        ui.add_space(20.);
+                        ui.add_space(Env::of(ui).tokens.space.gap.section);
                         if !app.session.documents().is_empty() {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(tl!("Open documents"));
@@ -58,7 +58,7 @@ pub(super) fn home(app: &mut VectorcraftApp, ui: &mut Ui, rect: egui::Rect) {
                         if !folders::browser(app, ui) {
                             recent(app, ui);
                             if !crate::io::is_web(app) {
-                                ui.add_space(22.);
+                                ui.add_space(Env::of(ui).tokens.space.gap.section);
                                 ui.separator();
                                 folders::locations(app, ui);
                             }
@@ -72,7 +72,7 @@ pub(super) fn home(app: &mut VectorcraftApp, ui: &mut Ui, rect: egui::Rect) {
 }
 
 fn title(ui: &mut Ui) {
-    ui.heading(egui::RichText::new(tl!("Projects")).size(34.).strong());
+    ui.heading(egui::RichText::new(tl!("Projects")).font(crate::theme::semibold(Env::of(ui).tokens.typography.display.size)));
 }
 
 fn actions(app: &mut VectorcraftApp, ui: &mut Ui) {

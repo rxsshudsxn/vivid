@@ -27,6 +27,7 @@ pub(crate) fn install(ui: &mut Ui, prefs: &vectorcraft_engine::Prefs) {
         v.window_corner_radius = t.shape.radius.window.into();
         v.menu_corner_radius = t.shape.radius.surface.into();
         v.extreme_bg_color = color(c.surface.sunken);
+        v.text_edit_bg_color = Some(color(c.surface.sunken));
         v.code_bg_color = color(c.surface.control);
         v.faint_bg_color = color(c.state.stripe);
         v.weak_text_color = Some(color(c.text.muted));
@@ -60,6 +61,7 @@ pub(crate) fn install(ui: &mut Ui, prefs: &vectorcraft_engine::Prefs) {
                 font.size = size;
             }
         }
+        style.text_styles.insert(TextStyle::Heading, super::semibold(t.typography.heading.size));
         style.spacing.item_spacing = egui::vec2(t.space.gap.item, t.space.gap.row);
         style.spacing.button_padding = egui::vec2(t.space.pad.regular, t.space.gap.inline);
         ctx.set_style_of(theme, style);
@@ -88,7 +90,9 @@ mod tests {
                 assert!(contrast_ratio(c.line.focus, fill) >= 3.0);
                 assert!(contrast_ratio(c.line.control_edge, fill) >= 3.0);
             }
-            assert!(contrast_ratio(c.text.on_strong, c.accent.strong) >= 4.5);
+            for fill in [c.accent.strong, c.accent.strong_hover, c.accent.strong_pressed] {
+                assert!(contrast_ratio(c.text.on_strong, fill) >= 4.5);
+            }
             assert!(contrast_ratio(c.text.on_selected, c.state.selected) >= 4.5);
         }
     }

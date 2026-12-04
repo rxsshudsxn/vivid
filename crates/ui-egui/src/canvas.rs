@@ -92,6 +92,14 @@ pub(crate) fn canvas_id(win: Win) -> egui::Id {
     egui::Id::unique("Document").with(win)
 }
 
+/// Preserve the pre-edit and let the focus runtime retire the missing editor in the same frame.
+fn finish_hidden_editor(app: &mut VectorcraftApp, ui: &Ui) {
+    if app.ime_marked.is_some() {
+        crate::type_editing::keep_marked_text(app);
+        ui.ctx().request_discard("Document text editor closed");
+    }
+}
+
 /// Paint the current window's document canvas, or the Home screen, or an empty window.
 pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     // A press in the frame that ends a stale pick is the pick's, not the restored tool's, whichever of the frame's
@@ -109,15 +117,14 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
     }
     let full = ui.available_rect_before_wrap();
     if crate::menus::home_showing(app) {
-        // No type editor shows to lose the keys: the marked text stays as typed.
-        crate::type_editing::keep_marked_text(app);
+        finish_hidden_editor(app, ui);
         home(app, ui, full);
         return;
     }
     // A document opened straight through the session has no view yet.
     app.sync_views();
     let Some(win) = doc_windows::current(app).filter(|_| app.session.active().is_some()) else {
-        crate::type_editing::keep_marked_text(app);
+        finish_hidden_editor(app, ui);
         // No document and Show The Home Screen When No Documents Are Open off: an empty window.
         let env = Env::of(ui);
         let fill = StyleCx::of_env(ui.ctx(), &env).color(env.tokens.color.surface.canvas);

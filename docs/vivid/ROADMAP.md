@@ -17,5 +17,6 @@ Project initialisation establishes the specification, engineering rules and mile
 | macOS UI refinement | Unify native workspace chrome, physical measurement fields and app-owned dialog styling. | Dedicated review with before/after window captures, a surface inventory and a baseline failure comparison. [Review record](milestones/MACOS_UI_REFINEMENT.md) |
 | Output job workspace | Search, select and inspect production pieces beside the sheet. | [Desktop review and verification](milestones/OUTPUT_JOB_WORKSPACE.md) |
 | Project Home | Reopen recent work and browse local project folders in a dedicated window layout. | [Home review and verification](milestones/PROJECT_HOME.md) |
+| Studio Grotesk | Apply the approved interface typography and Soft Native fields across Home, Design and Output. | [Appearance review](milestones/STUDIO_GROTESK.md) |
 
 Command parity, local operation, safe persistence and responsive work are acceptance conditions from their first affected milestone. Native document links remain a production prerequisite. Their implementation milestone requires separate approval.

@@ -164,6 +164,13 @@ pub fn app_sizes() -> Arc<AppSizes> {
     Arc::clone(&SHARED)
 }
 
+/// Custom and inherited workspaces use the established dimensions of their docked toolbars.
+pub(super) fn legacy_sizes() -> Arc<AppSizes> {
+    static SIZES: LazyLock<Arc<AppSizes>> =
+        LazyLock::new(|| Arc::new(AppSizes::parse_or_default(include_bytes!("../../../assets/vivid/legacy-sizes.json"))));
+    Arc::clone(&SIZES)
+}
+
 pub fn semibold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(craft::ui::fonts::SEMIBOLD.into()))
 }

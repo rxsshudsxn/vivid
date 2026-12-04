@@ -7,17 +7,17 @@ Vivid uses the existing egui shell and Craft theme resolver. The [Vivid Studio t
 | Paper | `#F7F6F3` | Default panel and toolbar surface, reversed wordmark on dark |
 | Charcoal | `#0F0F10` | Primary text, dark surround, icon tile |
 | Signal Pink | `#FF2D8A` | Terminal dot, brand detail and accent seed |
-| Mist | `#E6E5E8` | Light canvas surround and dividers |
-| Stone | `#B9B8BF` | Neutral border and muted text on dark |
+| Mist | `#E6E5E8` | Neutral reference for light surfaces |
+| Stone | `#B9B8BF` | Neutral reference for borders and secondary labels |
 
 Use a deeper pink for small active controls on Paper. Use Charcoal for primary text and a separate darker neutral for secondary text. Show selection with a pressed surface or outline and the selected accessibility state. Retain egui’s keyboard focus ring independent of selection. The inherited status tokens distinguish warnings, errors and successful operations with a label or icon. Production cut paths, spot inks, separation names and artwork colour belong to the document model.
 
 | Component | Foundation |
 | --- | --- |
-| Type | Use the inherited licensed UI sans, semibold for headings and monospace for numeric diagnostics. Source Sans 3, Inter and JetBrains Mono are credited upstream. Wordmark lettering is outlined. Retain UI scaling and the platform fallback. |
-| Spacing | Use shared density and scaling tokens. Compact forms use 4 pt between inline items, 8 pt between controls and 12 pt between sections. |
-| Borders and radii | Use a single thin divider between adjacent panels. Buttons and fields use 5 pt corners. Menus use 7 pt and floating windows use 9 pt. |
-| Buttons and inputs | Prefer one visible primary action. Pair toggle colour with pressed state. Keep translated field names, tab order and numeric scrubbing from the existing widgets. |
+| Type | Studio Grotesk uses installed Helvetica Neue for macOS labels and Helvetica Neue Bold for headings. The existing font stack covers missing faces, scripts and keyboard symbols. Diagnostic values retain their monospace role. |
+| Spacing | Use shared density and scaling tokens. Compact forms use 4 pt between inline items, 8 pt between controls and 20 pt between sections. Comfortable sections use 24 pt. |
+| Borders and radii | Use a single thin divider between adjacent panels. Studio buttons use 3 pt corners. Soft Native fields use a 7 pt radius, an inset neutral surface and a fine edge. Menus use 7 pt and floating windows use 9 pt. |
+| Buttons and inputs | Give the primary action a charcoal fill in light appearance and a paper fill in dark appearance. Pair toggle colour with pressed state. Keep translated field names, tab order and numeric scrubbing from the existing widgets. |
 | Toolbars and panels | Use surface and divider tokens. Keep tools in their existing groups and preserve the keyboard path to each command. Use existing symbol sizes and density settings, typically 16 pt artwork on a larger hit target. |
 | Agent connection | Place the outlined plug button **Connect Agent** at the far right of both macOS workspaces, after command search. Open a centred dialog with a five-client selector and three steps covering desktop availability, client setup and two copyable read-only prompts. Lead with **Add to Codex** or the selected client’s equivalent. **Manual setup** and optional **File access…** sit below the primary action. **Other** shows its configuration directly. The toolbar reads **Agent Ready** while any authenticated MCP client is present and returns to **Connect Agent** on disconnect. The panel names the active drawing and distinguishes **Disconnected**, **Waiting for a client** and an attached client. A supported path move shows the object name and both positions with actions to select it and undo the move. |
 | Light and dark | The canvas surround follows the theme. An artboard and exported artwork take their colours from document data in either appearance. |
@@ -44,7 +44,7 @@ The right inspector switches between Inspect, Colour, Cut, Bleed, Nest and Expor
 
 ## macOS control conventions
 
-The app resolves the user's appearance and density once in Craft. The app sizes file sets the compact title, document tab and status bars to 34, 28 and 26 pt and the compact heading to 16 pt. Compact control heights stay at 24 and 20 pt so the double-column tool rail and contextual options bar fit all their actions. Comfortable density retains the shared size preset. Both use the same corner system. Existing fonts, international fallback, glyphs and keyboard symbols stay in the platform stack.
+The app resolves appearance and density through Craft. Compact body text is 14 pt, labels 13 pt and headings 20 pt before text scaling. Standard fields are 32 pt high in Compact and 36 pt in Comfortable. Compact title, document tab and status bars are 40, 32 and 28 pt high. Neutral fills distinguish hover, press and selection. Signal Pink marks keyboard focus and agent activity. The document retains the production ink definitions.
 
 Design and Output share one neutral segmented track on the toolbar midline. A tinted face marks the selected workspace. The keyboard focus outline follows the focused segment. Search collapses to its icon in narrow Vivid windows. The Sheet size action uses quiet styling in the status bar.
 
