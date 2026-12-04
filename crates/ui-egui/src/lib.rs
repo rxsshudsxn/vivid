@@ -136,6 +136,7 @@ pub use services::{DownloadFn, ExistsFn, Inbox, ReadFn, SaveStreamFn, SaveWriteF
 pub use ui_fonts::ui_fonts;
 
 pub struct VectorcraftApp {
+    cutter_review: Option<output::cutter::Review>,
     pub agent: agent::AgentPanel,
     pub session: Session,
     pub ui: UiState,

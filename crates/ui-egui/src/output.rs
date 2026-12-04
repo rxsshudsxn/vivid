@@ -1,4 +1,5 @@
 //! One production canvas and independent tool sections for the active document.
+pub(crate) mod cutter;
 mod sheet;
 pub(crate) use sheet::{sheet_actions, sheet_panel, sheet_size, size_label};
 pub(crate) mod library;
@@ -144,6 +145,10 @@ pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
 
 fn exports(app: &mut VectorcraftApp, ui: &mut Ui, enabled: [bool; 3]) {
     use craft::ui::contract::Props as _;
+    let cutter = ui.button(tl!("Send to Cutter…"));
+    if cutter.clicked() {
+        cutter::open(app, ui.ctx(), cutter.id);
+    }
     for ((label, cmd), enabled) in
         [(tl!("Export cut plate…"), "cut.export"), (tl!("Export bleed PDF…"), "bleed.export"), (tl!("Export sheet PDF…"), "nest.export")]
             .into_iter()

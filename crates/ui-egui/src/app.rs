@@ -173,6 +173,7 @@ impl VectorcraftApp {
             last_pathfinder: None,
             character_focus: None,
             run_count: 0,
+            cutter_review: None,
             agent: Default::default(),
             channel: None,
             deferred_control: None,
@@ -665,6 +666,7 @@ impl VectorcraftApp {
         dialogs::host::pump(self, &ctx);
         prefs_dialog::show(self, ui);
         crate::agent::show(self, &ctx);
+        crate::output::cutter::show(self, &ctx);
         crate::shortcut_editor::show(self, ui);
         credits::open_taken_link(self);
         palette::show(self, ui);

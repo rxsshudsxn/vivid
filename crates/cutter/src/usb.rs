@@ -18,6 +18,11 @@ fn is_model(info: &DeviceInfo) -> bool {
         && name.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').any(|word| word == "GS-24")
 }
 
+/// Registry IDs belong to the current USB attachment and expire on disconnect.
+pub fn attachments() -> Result<Vec<u64>, String> {
+    Ok(devices()?.filter(is_model).map(|info| info.registry_entry_id()).collect())
+}
+
 /// Only hardware identifying itself as the requested model is opened. Omit serial numbers.
 pub fn discover() -> Result<Vec<String>, String> {
     let mut rows = Vec::new();

@@ -60,6 +60,7 @@ vectorcraft-effects = { workspace = true }
 vectorcraft-three-d = { workspace = true }
 vectorcraft-plugins = { workspace = true }
 vectorcraft-pdf = { workspace = true }
+vectorcraft-cutter = { path = "../cutter" }
 vectorcraft-cad = { workspace = true }
 vectorcraft-eps = { workspace = true }
 vectorcraft-format = { workspace = true }
