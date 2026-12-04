@@ -17,6 +17,7 @@ pub type Vertex = (i32, i32);
 #[derive(Debug, Clone)]
 pub struct Job {
     paths: Vec<Vec<Vertex>>,
+    material_mm: [f64; 2],
 }
 
 impl Job {
@@ -30,11 +31,29 @@ impl Job {
         if paths.iter().flatten().any(|&(x, y)| x < 0 || y < 0 || f64::from(x) > width_mm * UNITS_PER_MM || f64::from(y) > length_mm * UNITS_PER_MM) {
             return Err("At least one cutting coordinate lies outside the usable material.".into());
         }
-        Ok(Self { paths })
+        Ok(Self { paths, material_mm: [width_mm, length_mm] })
     }
 
     pub fn paths(&self) -> &[Vec<Vertex>] {
         &self.paths
+    }
+
+    /// A full-size proof of the reviewed material in the same coordinate grid as the device.
+    pub fn preview_svg(&self) -> String {
+        let [width, height] = self.material_mm;
+        let (w, h) = (width * UNITS_PER_MM, height * UNITS_PER_MM);
+        let mut svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}mm" height="{height}mm" viewBox="0 0 {w} {h}"><title>Cutter toolpaths</title><g transform="translate(0 {h}) scale(1 -1)" fill="none" stroke="black" stroke-width="4">"#
+        );
+        for path in &self.paths {
+            svg.push_str(r#"<polyline points=""#);
+            for (x, y) in path {
+                let _ = write!(svg, "{x},{y} ");
+            }
+            svg.push_str(r#""/>"#);
+        }
+        svg.push_str("</g></svg>");
+        svg
     }
 
     /// Absolute pen moves only. Preserve the operator's origin, force, velocity and tool selection.

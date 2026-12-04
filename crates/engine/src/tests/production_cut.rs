@@ -694,3 +694,93 @@ fn output_pixel_replacement_keeps_unselected_shared_images_and_cmyk_samples() {
     assert_ne!(new.cmyk().unwrap().data[..4], old.cmyk().unwrap().data[..4]);
     assert_eq!(vectorcraft_doc::ppi::resolution(&new.bytes), vectorcraft_doc::ppi::resolution(&old.bytes));
 }
+
+#[test]
+fn cutter_nested_preview_has_a_hole_per_copy_and_preserves_the_design() {
+    let (mut s, group, _) = print_piece();
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"solid","mm":2,"color":"#00ffff"})).unwrap();
+    s.execute("nest.repack", &json!({"groups":[group],"widthMm":150,"marginMm":3,"gapMm":4,"copies":2,"quarterTurns":true})).unwrap();
+    let original = s.doc().unwrap().doc.clone();
+    let report = s.execute("cutter.prepare", &json!({})).unwrap();
+    let paths = report["paths"].as_array().unwrap();
+    assert_eq!(paths.len(), 4);
+    assert!(paths.iter().all(|p| p.as_array().unwrap().first() == p.as_array().unwrap().last()));
+    assert!(s.execute("cutter.prepare", &json!({"settings":{"widthMm":80}})).is_err());
+    assert!(Arc::ptr_eq(&original, &s.doc().unwrap().doc));
+}
+
+#[test]
+fn cutter_deduplicates_reversed_and_rotated_paths_after_device_rounding() {
+    let (mut s, first) = drawing("M10 10L90 10L50 50Z");
+    let second = s.execute("path.create", &json!({"d":"M50 50L90 10L10 10Z"})).unwrap()["id"].clone();
+    s.execute("select.set", &json!({"ids":[first,second]})).unwrap();
+    let report = s.execute("cutter.prepare", &json!({"settings":{"source":"selectedArtwork","passes":2,"rotation":90,"mirror":true}})).unwrap();
+    assert_eq!(report["duplicatesRemoved"], 1);
+    assert_eq!(report["paths"][0], report["paths"][1]);
+    let size = report["dimensionsMm"].as_array().unwrap();
+    assert!(size[0].as_f64().unwrap() < size[1].as_f64().unwrap());
+}
+
+#[test]
+fn cutter_preserves_open_geometry_under_a_painted_clipping_mask() {
+    let (mut s, line) = drawing("M0 20Q50 70 100 20");
+    let mask = s.execute("path.create", &json!({"d":"M10 10H90V70H10Z"})).unwrap()["id"].clone();
+    s.execute("select.set", &json!({"ids":[line,mask]})).unwrap();
+    let group = s.execute("object.clippingMask.make", &json!({})).unwrap()["id"].clone();
+    s.execute("select.set", &json!({"ids":[group]})).unwrap();
+    let report = s.execute("cutter.prepare", &json!({"settings":{"source":"selectedArtwork","toleranceMm":0.05}})).unwrap();
+    let paths = report["paths"].as_array().unwrap();
+    assert_eq!(paths.len(), 1);
+    let curve = paths[0].as_array().unwrap();
+    assert!(curve.len() > 3);
+    assert_ne!(curve.first(), curve.last());
+}
+
+#[test]
+fn cutter_layer_outlines_text_and_curves_without_changing_live_type() {
+    use crate::cmd::cutter::{Settings, Source, prepare};
+    let (mut s, _) = drawing("M5 80L30 68Q34 67 39 73L78 88C85 90 89 86 97 79L80 95L11 88Z");
+    s.execute("shape.ellipse", &json!({"x":20,"y":20,"width":24,"height":12})).unwrap();
+    s.execute("text.create", &json!({"x":50,"y":48,"text":"O"})).unwrap();
+    let original = s.doc().unwrap().doc.clone();
+    let settings = Settings { source: Source::Layer, layer: Some(original.layers[0].id), ..Settings::default() };
+    let plan = prepare(&original, &[], &settings).unwrap();
+    assert!(plan.job.paths().len() >= 4);
+    assert!(plan.job.paths().iter().all(|path| path.first() == path.last()));
+    assert!(plan.warnings.iter().any(|w| w.contains("glyph outlines")));
+    assert!(Arc::ptr_eq(&original, &s.doc().unwrap().doc));
+}
+
+#[test]
+fn cutter_keeps_hidden_ancestor_hidden_and_reads_only_explicit_spot_contours() {
+    use crate::cmd::cutter::{Settings, Source, prepare};
+    let (s, _, _) = print_piece();
+    let mut doc = (*s.doc().unwrap().doc).clone();
+    doc.extra.clear();
+    let plan = prepare(&doc, &[], &Settings::default()).unwrap();
+    assert_eq!(plan.job.paths().len(), 2);
+    let mut contours = Vec::new();
+    doc.walk(|node| {
+        if node.appearance.stroke().is_some() {
+            contours.push(node.id);
+        }
+    });
+    Arc::make_mut(&mut doc.layers[0]).visible = false;
+    assert!(prepare(&doc, &contours, &Settings { source: Source::SelectedArtwork, ..Settings::default() }).is_err());
+}
+
+#[test]
+fn cutter_orients_an_asymmetric_open_line_from_the_material_origin() {
+    use crate::cmd::cutter::{Settings, Source, prepare};
+    let (s, id) = drawing("M0 0L72 0L72 36");
+    let doc = &s.doc().unwrap().doc;
+    let ids = [vectorcraft_doc::NodeId(id.as_u64().unwrap())];
+    let settings = Settings { source: Source::SelectedArtwork, margin_mm: 1., x_mm: 2., y_mm: 4., optimise: false, ..Settings::default() };
+    let line = prepare(doc, &ids, &settings).unwrap();
+    // 72 pt = 25.4 mm, with positive feed pointing upward on the source.
+    assert_eq!(line.job.paths()[0], [(120, 708), (1136, 708), (1136, 200)]);
+    let mirrored = prepare(doc, &ids, &Settings { mirror: true, ..settings.clone() }).unwrap();
+    assert_eq!(mirrored.job.paths()[0], [(1136, 708), (120, 708), (120, 200)]);
+    let rotated = prepare(doc, &ids, &Settings { rotation: 90, ..settings }).unwrap();
+    assert_eq!(rotated.job.paths()[0], [(120, 200), (120, 1216), (628, 1216)]);
+}

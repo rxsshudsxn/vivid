@@ -77,7 +77,7 @@ pub use encode::{
 };
 pub(crate) use encode::{anti_alias, background, with_single_artboard};
 pub(crate) use export::with_artboard_fills;
-pub(crate) use export::{EXPORT_PARAMS, export_crop, isolated};
+pub(crate) use export::{EXPORT_PARAMS, enclosed, export_crop, isolated};
 pub use export::{export_doc, export_source, selection_doc, unused_option_notes};
 pub(crate) use load::decode_native_file;
 use load::err;

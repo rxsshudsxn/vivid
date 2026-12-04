@@ -32,21 +32,7 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         ["export-test", path] => create_file(path, &calibration()?.encode()),
-        ["preview-test", path] => {
-            use std::fmt::Write as _;
-            let mut svg = String::from(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="60mm" viewBox="0 0 2400 2400"><g transform="translate(0 2400) scale(1 -1)" fill="none" stroke="black" stroke-width="4">"#,
-            );
-            for line in calibration()?.paths() {
-                svg.push_str("<polyline points=\"");
-                for (x, y) in line {
-                    let _ = write!(svg, "{x},{y} ");
-                }
-                svg.push_str("\"/>");
-            }
-            svg.push_str("</g></svg>");
-            create_file(path, svg.as_bytes())
-        }
+        ["preview-test", path] => create_file(path, calibration()?.preview_svg().as_bytes()),
         #[cfg(target_os = "macos")]
         ["discover"] => {
             let rows = vectorcraft_cutter::usb::discover()?;

@@ -21,6 +21,7 @@ mod compoundshape;
 pub(crate) mod create;
 mod css;
 mod cut;
+pub mod cutter;
 pub(crate) mod dimension;
 pub(crate) mod distortcmds;
 mod docinfo;
@@ -408,6 +409,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(scripts::specs());
         v.extend(cut::specs());
         v.extend(production_cut::specs());
+        v.extend(cutter::specs());
         v.extend(production_bleed::specs());
         v.extend(production_nest::specs());
         v.extend(halftone::specs());

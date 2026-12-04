@@ -8361,6 +8361,7 @@ dependencies = [
  "vectorcraft-brush",
  "vectorcraft-cad",
  "vectorcraft-color",
+ "vectorcraft-cutter",
  "vectorcraft-doc",
  "vectorcraft-eps",
  "vectorcraft-format",

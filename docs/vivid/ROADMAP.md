@@ -18,5 +18,6 @@ Project initialisation establishes the specification, engineering rules and mile
 | Output job workspace | Search, select and inspect production pieces beside the sheet. | [Desktop review and verification](milestones/OUTPUT_JOB_WORKSPACE.md) |
 | Project Home | Reopen recent work and browse local project folders in a dedicated window layout. | [Home review and verification](milestones/PROJECT_HOME.md) |
 | Studio Grotesk | Apply the approved interface typography and Soft Native fields across Home, Design and Output. | [Appearance review](milestones/STUDIO_GROTESK.md) |
+| Native vinyl cutting | Prepare reviewed vector toolpaths and send them directly to a local cutter. | The GS-24 reproduced the two-shape calibration at size. Document-derived toolpaths passed the offline panel proof. The desktop cutting panel is next. [Cutting implementation](CUTTING_IMPLEMENTATION.md) |
 
 Command parity, local operation, safe persistence and responsive work are acceptance conditions from their first affected milestone. Native document links remain a production prerequisite. Their implementation milestone requires separate approval.

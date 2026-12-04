@@ -52,3 +52,29 @@ The operator authorised exactly one calibration and confirmed 450 mm of stock wi
 | CUT-3 | Physical calibration, orientation, multi-path transfer, disconnect, cancellation and stock checks. An open USB pipe provides no physical acceptance evidence. |
 | CUT-4 | Test the packaged and signed app under intended permissions, repeat on complex decals and document known device responses. |
 | CUT-5 | Consider optical registration, perforation, material presets, weeding lines and more device profiles after physical acceptance. |
+
+## CUT-1 · Document toolpaths
+
+The engine prepares a job from a document snapshot. The registered `cutter.prepare` query returns paths in integer device units, the actual cut dimensions in millimetres, duplicate count and geometry warnings. `cutter.proof` returns a full-size SVG and the matching machine command stream. Both operations run offline. Each polyline starts at a tool-up move and subsequent vertices are tool-down moves. The SVG flips the vertical display axis so the material origin appears at lower left.
+
+The default scope uses the Output cut contours, including enabled holes and saved nesting placements. Selected pieces use their prepared cut geometry at source scale. For documents without production settings, Output can use vector paths stroked with a named CutContour spot swatch. A layer or an explicit artwork selection can instead supply visible centre lines. The geometry walk preserves ordinary clipping masks, evaluates repeated artwork and symbol transforms, and outlines live text in memory. Raster images are skipped with a warning. Live appearance effects requiring expansion must first have an explicit cut boundary. A tolerance or work-limit failure blocks preparation.
+
+Millimetre placement follows curve flattening. Rotation uses counterclockwise quarter turns about the job frame and horizontal mirroring precedes rotation. The job frame is the physical stock rectangle for an entire nested Output sheet and the cut bounds for a selected piece. Copies fill rows from the lower-left margin. The planner removes consecutive coincident vertices and identical paths after device rounding, including reversed paths and closed paths with different start vertices. Intentional repeat passes follow deduplication. Interior paths precede surrounding contours. Optional travel optimisation can change the order or starting end. RGB colour filters use preview values and cannot distinguish spot inks sharing an alternate colour.
+
+Example for a Vivid document with prepared Output geometry:
+
+```sh
+cli="$PWD/dist/Vivid.app/Contents/MacOS/vivid-cli"
+"$cli" run --in panel.vivid --cmd cutter.prepare \
+    --params '{"settings":{"widthMm":450,"lengthMm":300,"marginMm":5,"toleranceMm":0.05}}'
+```
+
+Supply usable length from the operator's measurement for the actual job. The planner bounds the complete requested layout before encoding. It never automatically divides or scales an oversized job. The offline Kawasaki check used the saved 29-piece, 1,230 × 1,726 mm layout. A 450 × 2,000 mm material setting rejected that sheet. Selecting group 3633 and using the selected-pieces scope with 450 × 500 mm material and a 5 mm margin yielded one 301.65 × 286.15 mm path. This check did not operate the cutter.
+
+The packaged arm64 CLI prepared the selected Kawasaki panel on 450 × 500 mm proof stock. Independent replay of its 1,063-byte command stream reproduced all 90 SVG vertices in order, including closure. Every point fell within the 5 mm margins. This was a digital proof. The sole physical result remains the square-and-circle calibration above.
+
+The calibration demonstrates two closed shapes on one attachment. It cannot distinguish a reflection or axis exchange. Physical acceptance still needs an asymmetric mark with a measured offset from the set origin, an observation of inner-before-outer order, and an operator-supervised check of cancellation and buffered movement. Release signing, sandboxed USB permissions and the desktop cutting panel remain separate acceptance items.
+
+CUT-1 branches from `956da2a478` on `codex/vivid-cut-1`. The macOS arm64 bundle built with `cargo xtask bundle` and launched with an isolated profile. The packaged CLI produced the Kawasaki proof above. The six new engine regressions cover compound holes across nested copies, centreline clipping, hidden ancestor visibility, named spot strokes, glyph outlines, preservation of live artwork, mirrored/rotated coordinates and removal of reversed closed-path duplicates. The existing CAD HP-GL subset passed 90 tests. Formatting, the 31-crate layering check and all-target Clippy for the CLI, engine, CAD and cutter crates passed. The existing workspace emits lint warnings outside the cutter changes.
+
+The final release-profile library run passed 194 CAD, 3 cutter and 8,386 engine tests. One CAD test and 15 engine tests retained their existing ignored status. One engine registry test failed on seven earlier Output commands: `nest.setPlacements`, `cut.preparePieces`, `cut.setPieces`, `bleed.setPieces`, `output.colors`, `output.replaceColor` and `nest.repack`. Inspection of base `956da2a478` confirmed all seven were already registered and missing from the plug-in review lists. Both new cutter queries passed that check individually. The complete workspace suite was not rerun for this engine-only milestone.

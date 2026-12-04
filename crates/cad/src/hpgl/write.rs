@@ -27,6 +27,7 @@
 //! as one encoded polyline (`PE`, base 64).
 
 mod clip;
+pub mod cutter;
 mod nest;
 
 use std::cmp::Reverse;
@@ -558,6 +559,7 @@ struct Run {
 
 /// The document walk: each visible path becomes runs, clipped, in paint order.
 struct Walk<'a> {
+    cutter: bool,
     doc: &'a Document,
     symbols: SymbolBoxes<'a>,
     /// The region the art is cut at.
@@ -595,6 +597,7 @@ impl<'a> Walk<'a> {
     fn new(doc: &'a Document, region: Rect, tolerance: f64) -> Self {
         Self {
             doc,
+            cutter: false,
             symbols: doc.symbol_boxes().quick(),
             region,
             edge: Region::new(vec![corners(region)], FillRule::NonZero),
@@ -643,7 +646,7 @@ impl<'a> Walk<'a> {
         // placed: an instance of such art, and what holds one, is not skipped by its bounds.
         let unmeasured = !self.effect_symbols.is_empty() && holds_instance_of(n, &self.effect_symbols);
         // The box round all the object can paint, a blend's steps on its spine included.
-        if !n.is_layer() && !unmeasured {
+        if !self.cutter && !n.is_layer() && !unmeasured {
             match n.reach_bounds_with(&self.symbols) {
                 Some(b) if !overlaps(b, self.region) => {
                     // Art over the asked-for region but past the plotter's range is cut off.
@@ -690,6 +693,8 @@ impl<'a> Walk<'a> {
                 if let Some(o) = vectorcraft_effects::outline_text(n) {
                     self.warn(TEXT_OUTLINES);
                     self.node(&o, true);
+                } else if self.cutter {
+                    self.warn("Text could not be outlined");
                 }
             }
             NodeKind::Image(_) => self.warn(IMAGES),
@@ -716,6 +721,9 @@ impl<'a> Walk<'a> {
                     return;
                 }
                 let art = vectorcraft_effects::expand_live(Some(self.doc), n);
+                if self.cutter && art.is_empty() {
+                    self.warn("Linked or generated artwork could not be resolved");
+                }
                 let count = art.iter().map(|c| c.count() as u64).sum::<u64>();
                 if self.generated.saturating_add(count) > MAX_GENERATED {
                     self.generated = MAX_GENERATED;
@@ -738,7 +746,12 @@ impl<'a> Walk<'a> {
             self.warn(SYMBOLS_LEFT_OUT);
             return;
         }
-        let Some(sym) = doc.symbols.iter().find(|s| s.name == symbol) else { return };
+        let Some(sym) = doc.symbols.iter().find(|s| s.name == symbol) else {
+            if self.cutter {
+                self.warn("Missing linked symbol");
+            }
+            return;
+        };
         if self.nest >= MAX_NEST {
             self.warn(TOO_DEEP);
             return;
@@ -754,6 +767,10 @@ impl<'a> Walk<'a> {
         });
         match placed {
             Some(Some(art)) => {
+                if self.cutter && vectorcraft_effects::needs_bake(&art) {
+                    self.warn("A linked symbol has live appearance effects");
+                    return;
+                }
                 let art = self.baked(art);
                 self.nest += 1;
                 self.node(&art, true);
@@ -810,7 +827,8 @@ impl<'a> Walk<'a> {
         // The strokes of a clipping path whose stroke effects were applied are a group of pieces,
         // which effects around it may have put in groups of their own.
         paint.stroke = paint.stroke.filter(|s| top_stroke(s).is_some() || type_stroke(s) || strokes_in_pieces(s));
-        if paint.stroke.is_none()
+        if !self.cutter
+            && paint.stroke.is_none()
             && let Some(fill) = &paint.fill
         {
             self.node(fill, false);
@@ -831,12 +849,15 @@ impl<'a> Walk<'a> {
                 self.warn(MASK_POINTS);
                 rest.iter().for_each(|c| self.node(c, false));
             }
+            None if self.cutter => self.warn("Clipping boundary could not be resolved"),
             None => {}
         }
         // Drawn whole where its stroke paints: a fill closes its outline, and type's characters
         // without a stroke are drawn too. Pieces of a clipping path whose fill and stroke effects
         // were applied are drawn in its stroke pieces alone, closed where its fill paints.
-        if let Some(stroke) = &paint.stroke {
+        if !self.cutter
+            && let Some(stroke) = &paint.stroke
+        {
             if first.extras().clip_pieces {
                 let closing = std::mem::replace(&mut self.closing, paint.fill.as_ref().is_some_and(fills_in_pieces));
                 self.node(stroke, false);
@@ -886,7 +907,7 @@ impl<'a> Walk<'a> {
             (None, None) => return,
         };
         let rgb = self.flat(paint);
-        self.draw(rgb, bp, fill.is_some() || self.closing);
+        self.draw(rgb, bp, !self.cutter && (fill.is_some() || self.closing));
     }
 
     /// `bp` drawn in `rgb`: flattened (with `close` every subpath closed), then cut and added.
@@ -977,7 +998,8 @@ impl<'a> Walk<'a> {
         }
         // The region has four edges, so its cut costs a few tests a point and needs no limit.
         let mut unlimited = u64::MAX;
-        let mut pieces = self.edge.as_ref().and_then(|edge| edge.cut(&line, &mut unlimited)).unwrap_or_default();
+        let mut pieces =
+            if self.cutter { vec![line] } else { self.edge.as_ref().and_then(|edge| edge.cut(&line, &mut unlimited)).unwrap_or_default() };
         for clip in &self.clips {
             let mut left = MAX_CLIP_TESTS.saturating_sub(self.clip_tests);
             let cut: Option<Vec<Vec<Vec<Point>>>> = pieces.iter().map(|p| clip.cut(p, &mut left)).collect();
