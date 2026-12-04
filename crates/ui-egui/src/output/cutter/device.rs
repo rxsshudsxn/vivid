@@ -22,6 +22,8 @@ impl Device {
 enum Pending {
     Discover(Task<Vec<u64>>),
     Probe(Device, Task<()>),
+    #[cfg(target_os = "macos")]
+    Limits(Task<[f64; 2]>),
     Send(Task<usize>, CancelToken),
 }
 
@@ -30,6 +32,7 @@ pub(super) struct Panel {
     ids: Vec<u64>,
     selected: Option<Device>,
     ready: bool,
+    limits: Option<[f64; 2]>,
     pending: Option<Pending>,
     confirm: bool,
     cleared: bool,
@@ -69,6 +72,21 @@ impl Panel {
                 }
                 Some(Err(e)) => e.clone(),
             },
+            #[cfg(target_os = "macos")]
+            Pending::Limits(t) => match t.get() {
+                None => return,
+                Some(Ok(size)) => {
+                    self.limits = Some(*size);
+                    format!(
+                        "{} · {} × {} mm. {}",
+                        tl!("Reported cutting limits"),
+                        size[0],
+                        size[1],
+                        tl!("Check usable feed and origin on the cutter.")
+                    )
+                }
+                Some(Err(e)) => e.clone(),
+            },
             Pending::Send(t, _) => match t.get() {
                 None => return,
                 Some(Ok(bytes)) if self.selected == Some(Device::Mock) => format!("{} · {bytes} bytes", tl!("Mock received the job")),
@@ -84,7 +102,7 @@ impl Panel {
         app.status(self.status.clone());
     }
 
-    pub(super) fn controls(&mut self, app: &VectorcraftApp, ui: &mut Ui) {
+    pub(super) fn controls(&mut self, app: &VectorcraftApp, ui: &mut Ui, settings: &mut Settings) {
         ui.strong(tl!("Device"));
         let prev = self.selected;
         ui.add_enabled_ui(self.pending.is_none(), |ui| {
@@ -96,6 +114,7 @@ impl Panel {
             devices.push(super::Entry::new(Some(Device::Mock), tl!("Mock cutter")));
             super::select(ui, tl!("Cutter"), &mut self.selected, &devices);
             if prev != self.selected {
+                self.limits = None;
                 self.ready = false;
                 self.confirm = false;
                 self.cleared = false;
@@ -103,6 +122,7 @@ impl Panel {
             }
             ui.horizontal_wrapped(|ui| {
                 if ui.button(tl!("Refresh devices")).clicked() {
+                    self.limits = None;
                     self.ready = false;
                     self.confirm = false;
                     self.cleared = false;
@@ -117,10 +137,30 @@ impl Panel {
                     self.status = tl!("Checking connection…").to_string();
                     self.pending = Some(Pending::Probe(d, task(app, ui.ctx(), "cutter-probe", move || probe(d))));
                 }
+                #[cfg(target_os = "macos")]
+                if let Some(Device::Usb(id)) = self.selected
+                    && self.ready
+                    && ui.button(tl!("Read cutting limits")).clicked()
+                {
+                    self.limits = None;
+                    self.confirm = false;
+                    self.cleared = false;
+                    self.status = tl!("Reading cutting limits…").to_string();
+                    self.pending = Some(Pending::Limits(task(app, ui.ctx(), "cutter-media", move || vectorcraft_cutter::usb::read_limits(id))));
+                }
             });
         });
         if !self.status.is_empty() {
             ui.label(&self.status);
+        }
+        if let Some([width, length]) = self.limits
+            && ui.button(tl!("Use checked dimensions")).clicked()
+        {
+            settings.width_mm = width;
+            settings.length_mm = length;
+            self.limits = None;
+            self.confirm = false;
+            self.cleared = false;
         }
     }
 
@@ -142,6 +182,7 @@ impl Panel {
             let title = if device == Device::Mock { tl!("Review mock transmission…") } else { tl!("Review transmission…") };
             if ui.add_enabled(enabled, egui::Button::new(title)).clicked() {
                 self.confirm = true;
+                self.limits = None;
                 self.cleared = false;
             }
             return;
@@ -237,6 +278,37 @@ mod tests {
         assert!(h.state().1.consumed && !h.state().1.confirm);
         assert!(h.query_by_label("Send to mock").is_none());
     }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn material_readback_needs_explicit_application_and_failure_preserves_manual_stock() {
+        let app = VectorcraftApp::new(Session::new(), Default::default());
+        let panel = Panel { selected: Some(Device::Usb(1)), ready: true, ..Default::default() };
+        let manual = Settings::default();
+        let mut h = egui_kittest::Harness::builder().build_ui_state(
+            move |ui, (app, panel, settings): &mut (VectorcraftApp, Panel, Settings)| {
+                panel.poll(app);
+                panel.controls(app, ui, settings);
+            },
+            (app, panel, manual.clone()),
+        );
+        let pending = Task::default();
+        pending.set(Err("No cutting-area reply".into())).unwrap();
+        h.state_mut().1.pending = Some(Pending::Limits(pending));
+        h.step();
+        assert!(h.query_by_label("Use checked dimensions").is_none());
+        assert_eq!(h.state().2.width_mm, manual.width_mm);
+        assert_eq!(h.state().2.length_mm, manual.length_mm);
+        let pending = Task::default();
+        pending.set(Ok([523., 877.])).unwrap();
+        h.state_mut().1.pending = Some(Pending::Limits(pending));
+        h.step();
+        assert_eq!(h.state().2.width_mm, manual.width_mm);
+        h.get_by_label("Use checked dimensions").click();
+        h.run();
+        assert_eq!([h.state().2.width_mm, h.state().2.length_mm], [523., 877.]);
+        assert!(!h.state().1.confirm && !h.state().1.cleared);
+    }
+
     #[test]
     fn physical_submission_needs_a_local_operator_and_material_confirmation() {
         let job = calibration().unwrap();

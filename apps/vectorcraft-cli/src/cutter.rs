@@ -4,6 +4,7 @@ use vectorcraft_cutter::{MockTransport, calibration, transmit};
 
 const HELP: &str = "vivid-cli cutter discover
 vivid-cli cutter probe REGISTRY_ID
+vivid-cli cutter media REGISTRY_ID
 vivid-cli cutter dry-run
 vivid-cli cutter export-test NEW_FILE.plt
 vivid-cli cutter preview-test NEW_FILE.svg
@@ -48,6 +49,12 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         ["probe", id] => {
             let _connection = vectorcraft_cutter::usb::connect(id.parse().map_err(|_| "Invalid registry id")?)?;
             println!("Claimed the printer interface and opened its bulk OUT endpoint. Disconnecting without a write.");
+            Ok(())
+        }
+        #[cfg(target_os = "macos")]
+        ["media", id] => {
+            let [width, length] = vectorcraft_cutter::usb::read_limits(id.parse().map_err(|_| "Invalid registry id")?)?;
+            println!("Reported cutting limits: {width} × {length} mm. Verify usable feed and origin on the cutter.");
             Ok(())
         }
         #[cfg(target_os = "macos")]

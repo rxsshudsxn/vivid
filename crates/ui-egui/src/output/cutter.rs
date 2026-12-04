@@ -277,7 +277,7 @@ pub(crate) fn show(app: &mut VectorcraftApp, ctx: &Context) {
         let travel = r.travel;
         let mut controls = |ui: &mut Ui| {
             ui.add_enabled_ui(!busy, |ui| {
-                r.device.controls(app, ui);
+                r.device.controls(app, ui, &mut r.settings);
                 ui.separator();
                 r.controls(ui);
                 ui.separator();
