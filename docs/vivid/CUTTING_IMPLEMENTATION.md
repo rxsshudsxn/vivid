@@ -90,3 +90,7 @@ Preparation runs against an immutable document snapshot. The preview draws each 
 For a physical send, select the actual attachment, connect, review transmission, check the loaded material and origin, and confirm once at the machine. The sender reopens that attachment without seizing the interface, sends the reviewed bytes with the CUT-0 transport, and consumes the confirmation. Preparing the same geometry again requires another explicit review. Cancellation stops subsequent submissions and reports the confirmed prefix. Stop buffered motion using the physical controls. The transferred state reports host writes only.
 
 The macOS K07 review and native file export reproduced all 90 CUT-1 vertices. The desktop file matched the reference command stream byte for byte. The [CUT-2 verification record](milestones/CUT_2_OUTPUT_REVIEW.md) gives the settings, digest and evidence locations.
+
+## CUT-3 · Physical panel validation
+
+CUT-2 was approved at `3405081572`. The [K07 hardware record](milestones/CUT_3_PHYSICAL_VALIDATION.md) records an operator pass on 523 × 877 mm material after Vivid transferred the approved 1,063-byte K07 job. Supervised failure handling and observed internal cut order remain open.
