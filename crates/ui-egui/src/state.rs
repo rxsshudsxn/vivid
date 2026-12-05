@@ -1421,7 +1421,7 @@ impl Default for UiState {
             floating: Vec::new(),
             tab_document: None,
             draw_mode: 0,
-            home_view: RecentView::List,
+            home_view: RecentView::Grid,
             home_sort: RecentSort::default(),
             actions: crate::panels::actions::default_list(),
             action_set: None,

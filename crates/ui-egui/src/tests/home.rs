@@ -169,6 +169,25 @@ fn home_lists_recent_files_and_a_click_opens_one() {
     assert!(!app.ui.status.is_empty(), "a file that can't be opened says so");
 }
 
+#[test]
+fn library_filters_recent_artwork_and_switches_between_cards_and_rows() {
+    let mut app = VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
+    let folder = std::env::temp_dir();
+    app.ui.recent_files = ["Blue panel.svg", "Yellow panel.svg"].map(|name| folder.join(name).display().to_string()).to_vec();
+    let mut home = home_screen(app);
+    home.click("Recent projects");
+    assert!(home.rect("Blue panel.svg").right() <= home.rect("Yellow panel.svg").left());
+    home.click("List");
+    assert!(home.rect("Blue panel.svg").bottom() <= home.rect("Yellow panel.svg").top());
+    home.click("Search files");
+    home.type_text("YELLOW");
+    assert!(home.shows("Yellow panel.svg") && !home.shows("Blue panel.svg"));
+    home.click("Project folders");
+    assert!(!home.shows("Yellow panel.svg"));
+    home.click("Recent projects");
+    assert!(home.shows("Blue panel.svg") && home.shows("Yellow panel.svg"));
+}
+
 /// Home owns the whole shell even if the user's workspace has docked tools and panels.
 #[test]
 fn home_is_a_project_browser_and_restores_the_editor_shell() {
