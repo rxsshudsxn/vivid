@@ -226,8 +226,7 @@ fn project(doc: &Document, r: &Recipe, stage: Stage, layers: ProofLayers) -> Res
     if r.version == 3 && (stage != Stage::Nest || !r.has_sheet()) {
         let mut area = out.artboards[0].rect;
         for p in &r.pieces {
-            let pad = p.bleed.as_ref().map_or(0., |b| b.mm) + p.cut.as_ref().map_or(0., |c| c.offset_mm.max(0.));
-            let pad = pad * Unit::Millimeters.points();
+            let pad = tools::padding_mm(p) * Unit::Millimeters.points();
             let b = design::bounds(doc, p.group)?;
             let extent = doc.node(p.group).and_then(|n| n.visual_bounds()).map_or(b, |v| b.union(v));
             area = area.union(extent.inflate(pad, pad));

@@ -915,3 +915,49 @@ fn additional_design_artwork_does_not_change_an_existing_sheet_or_cut_plate() {
     assert_eq!(prepared::inspect(current).unwrap(), sheet);
     assert_eq!(prepared::drawing(current, Stage::Cut).unwrap().layers[0].geometric_bounds(), plate.layers[0].geometric_bounds());
 }
+
+#[test]
+fn cut_offsets_move_only_the_plate_and_nesting_reserves_the_outermost_edge() {
+    use crate::cmd::production_nest::prepared::{self, ProofLayers, Stage};
+    let mm = vectorcraft_doc::Unit::Millimeters.points();
+    let (mut s, group) = drawing("M5 5H105V85H5Z");
+    s.execute("paint.setFill", &json!({"ids":[group],"color":"#1e71b2"})).unwrap();
+    s.execute("paint.setStroke", &json!({"ids":[group],"none":true,"width":0})).unwrap();
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"auto","mm":5,"color":"#ffffff"})).unwrap();
+    let baseline = prepared::drawing(&s.doc().unwrap().doc, Stage::Bleed).unwrap();
+    let width = |d: &vectorcraft_doc::Document| d.layers[0].geometric_bounds().unwrap().width();
+    for offset in [3_f64, -2., 7.] {
+        s.execute("cut.setPieces", &json!({"groups":[group],"enabled":true,"holes":true,"offsetMm":offset,"ink":"CutContour"})).unwrap();
+        let doc = &s.doc().unwrap().doc;
+        let print = prepared::drawing(doc, Stage::Bleed).unwrap();
+        assert_eq!(print.layers, baseline.layers);
+        let proof = prepared::output_preview(doc, &prepared::recipe(doc).unwrap(), ProofLayers { cuts: false, ..ProofLayers::ALL }).unwrap();
+        assert_eq!(proof.layers, print.layers);
+        let cut = prepared::drawing(doc, Stage::Cut).unwrap();
+        assert!((width(&cut) - 100. - 2. * offset * mm).abs() < 0.01);
+        assert!((width(&print) - 100. - 10. * mm).abs() < 0.01);
+        if offset <= 5. {
+            assert_eq!(print.artboards, baseline.artboards);
+        }
+        s.execute("nest.repack", &json!({"groups":[group],"widthMm":200,"marginMm":5,"gapMm":2,"copies":1,"quarterTurns":false})).unwrap();
+        let b = &s.execute("nest.inspect", &json!({})).unwrap()["placements"][0]["bounds"];
+        let packed = b["x1"].as_f64().unwrap() - b["x0"].as_f64().unwrap();
+        assert!((packed - width(&print).max(width(&cut))).abs() < 0.01);
+        s.execute("nest.remove", &json!({})).unwrap();
+    }
+}
+
+#[test]
+fn prepared_piece_face_and_bleed_ignore_cut_offset() {
+    use crate::cmd::production_nest::prepared::{self, ProofLayers, Stage};
+    let (mut s, group, _) = print_piece();
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"solid","mm":5,"color":"#00ffff"})).unwrap();
+    let face = |doc: &vectorcraft_doc::Document| {
+        prepared::output_preview(doc, &prepared::recipe(doc).unwrap(), ProofLayers { artwork: true, cuts: false, bleed: false }).unwrap()
+    };
+    let before = s.doc().unwrap().doc.clone();
+    s.execute("cut.setPieces", &json!({"groups":[group],"enabled":true,"holes":false,"offsetMm":3,"ink":"CutContour"})).unwrap();
+    let after = &s.doc().unwrap().doc;
+    assert_eq!(face(&before).layers, face(after).layers);
+    assert_eq!(prepared::drawing(&before, Stage::Bleed).unwrap().layers, prepared::drawing(after, Stage::Bleed).unwrap().layers);
+}

@@ -197,24 +197,31 @@ fn offset(p: &PathData, amount: f64) -> Result<PathData> {
     }
     Ok(out)
 }
-fn print_edge(doc: &Document, p: &Piece) -> Result<PathData> {
-    let amount = p.cut.as_ref().filter(|c| c.enabled).map_or(0., |c| c.offset_mm);
+// Bleed and cut are independent distances from the same source perimeter.
+fn piece_edge(doc: &Document, p: &Piece) -> Result<PathData> {
     if p.is_design() {
-        return offset(&design::boundary(doc, p.group)?, amount);
+        return design::boundary(doc, p.group);
     }
-    offset(trim(doc, p)?, amount)
+    trim(doc, p).cloned()
 }
+
+pub(super) fn padding_mm(p: &Piece) -> f64 {
+    let cut = p.cut.as_ref().filter(|c| c.enabled).map_or(0., |c| c.offset_mm);
+    let bleed = p.bleed.as_ref().map_or(0., |b| b.mm);
+    bleed.max(cut)
+}
+
 fn envelope(doc: &Document, p: &Piece) -> Result<PathData> {
     if p.is_design() {
         let mut outline = design::picking(doc, p.group)?;
-        let extra = p.cut.as_ref().filter(|c| c.enabled).map_or(0., |c| c.offset_mm.max(0.)) + p.bleed.as_ref().map_or(0., |b| b.mm);
+        let extra = padding_mm(p);
         if extra > 0. {
             outline = offset(&outline, extra)?;
         }
         return Ok(outline);
     }
     let mut outline = match &p.bleed {
-        Some(b) => offset(&print_edge(doc, p)?, b.mm)?,
+        Some(b) => offset(trim(doc, p)?, b.mm)?,
         None => prepared_mask(doc, p)?.clone(),
     };
     // Profiles use extrema of all edges. Reserve any cut that moves outside the
@@ -452,7 +459,7 @@ fn backing(children: &[Arc<Node>]) -> Result<&Node> {
         .ok_or_else(|| issue("The prepared artwork needs an opaque backing. Choose solid colour or review its edges."))
 }
 fn artwork(doc: &Document, out: &mut Document, p: &Piece, children: &[Arc<Node>], b: &Bleed) -> Result<Node> {
-    let boundary = print_edge(doc, p)?;
+    let boundary = piece_edge(doc, p)?;
     let trim = &boundary;
     let expanded = offset(trim, b.mm)?;
     let face = clip(out, trim, children.to_vec());
@@ -482,7 +489,7 @@ fn artwork(doc: &Document, out: &mut Document, p: &Piece, children: &[Arc<Node>]
         }
         Method::Auto => {
             // The backing and clipping path may each be a ring with an unpainted
-            // middle. Only the requested band outside the cut needs coverage.
+            // middle. Only the requested band outside the piece needs coverage.
             let field = backing(children)?.path_data().ok_or_else(|| issue("The opaque backing is missing."))?;
             for witness in [prepared_mask(doc, p)?, field] {
                 let guard = offset(witness, 0.015)?;
@@ -564,7 +571,7 @@ fn design_piece(doc: &Document, out: &mut Document, p: &Piece, original: &Node, 
         && layers.cuts
         && let Some(c) = p.cut.as_ref().filter(|c| c.enabled)
     {
-        let mut edge = print_edge(doc, p)?;
+        let mut edge = offset(&design::boundary(doc, p.group)?, c.offset_mm)?;
         if !c.holes && edge.subpaths.len() > 1 {
             let parts: Vec<_> = edge.subpaths.into_iter().map(|part| PathData::new(vec![part])).collect();
             let paths: Vec<_> = parts.iter().map(|p| (p, vectorcraft_geom::FillRule::NonZero)).collect();
@@ -603,7 +610,7 @@ fn output_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage, lay
     let mut art = Vec::new();
     if stage != Stage::Cut && layers.artwork {
         if let Some(b) = &p.bleed {
-            let face = if layers.bleed { artwork(doc, out, p, items, b)? } else { clip(out, &print_edge(doc, p)?, items.to_vec()) };
+            let face = if layers.bleed { artwork(doc, out, p, items, b)? } else { clip(out, trim(doc, p)?, items.to_vec()) };
             art.push(Arc::new(face))
         } else {
             art.push(Arc::new(clip(out, path(doc, p.frame)?, std::mem::take(items))))

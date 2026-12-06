@@ -27,3 +27,13 @@ Each final window capture in the ignored local evidence directory `local-evidenc
 
 - The final run of `cargo test --release --locked --offline -p vectorcraft-ui-egui -p vectorcraft-engine --lib -- tests::production_cut:: output:: production_nest::tests:: workspaces::tests::output` passed 34 engine and 9 UI tests with no failures. The initial margin assertion used a private helper and was changed to query `nest.inspect`. A prepared-job fixture needed explicit bleed before nesting. The separate raw-artwork case nests directly. No existing tests were disabled.
 - Formatting, diff whitespace checks and release Clippy for all targets of both affected crates passed. Clippy reported warnings outside the edited files. The development bundle reported the existing unused desktop function `discard_marked_text` and unused dependency patches. Full workspace CI was not run.
+
+## Correction for offset cuts
+
+Measure bleed from the artwork boundary, or the original approved perimeter of a prepared piece. Apply the cut offset only when creating the plate. Keep the face unchanged when hiding bleed. For stock clearance and proof padding use the farther of the two outer edges. Previously the two distances were added. Saved roll recipes recalculate their placements when opened, so review any affected sheets before production.
+
+To reproduce, create a filled square measuring 62.35 mm each way, apply a 3 mm outward cut and 5 mm automatic bleed, then export the cut, bleed and nested sheet PDFs. The previous build produced a 68.35 mm cut and 78.35 mm print on both exports. The expected printed width and height are 72.35 mm, leaving 2 mm beyond the cut on each side.
+
+The rebuilt macOS bundle's CLI exported all three PDFs from a separate square using those settings. At 508 dpi (20 pixels/mm), horizontal and vertical centre lines measured 72.35 mm of print on both outputs and 68.35 mm between cut stroke centres. The old gap between artwork and bleed disappeared and the cut-only preview matched the previous render. The open unsaved job was left in the running version.
+
+The same focused command above passed 36 engine and 9 UI tests. Formatting, whitespace and engine all-target release Clippy checks passed with warnings outside the changed files. A second check generated bleed before cut. At offsets of −2, 0, 3 and 7 mm the rendered bleed pages were identical, and only the 7 mm cut increased the required placement width to 76.35 mm. No hardware was used.
