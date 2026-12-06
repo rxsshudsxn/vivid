@@ -1,6 +1,7 @@
 //! Output placements for already prepared, clipped print-and-cut groups.
 //! Only identities and stock positions are saved. Artwork stays on its Design artboard.
 pub mod colors;
+pub mod design;
 pub mod tools;
 use super::{LIMIT, Result, Session, cut, issue};
 use serde::{Deserialize, Serialize};
@@ -59,7 +60,8 @@ pub fn present(doc: &Document) -> bool {
 
 fn parse(value: &Value) -> Result<Recipe> {
     let r: Recipe = serde_json::from_value(value.clone()).map_err(|_| issue("Invalid saved Output placements."))?;
-    if !matches!(r.version, 1 | 2)
+    if !matches!(r.version, 1..=3)
+        || (r.version < 3 && r.pieces.iter().any(Piece::is_design))
         || (r.version == 1 && (r.roll.is_some() || r.pieces.iter().any(|p| p.cut.is_some() || p.bleed.is_some())))
         || r.pieces.is_empty()
         || r.pieces.len() > LIMIT as usize
@@ -119,6 +121,19 @@ fn validate(doc: &Document, r: &Recipe) -> Result<NodeId> {
     if !doc.artboards.iter().any(|b| b.id == r.artboard) {
         return Err(issue("The source artboard is missing."));
     }
+    if r.version == 3 {
+        let available: BTreeSet<_> = design::sources(doc)?.into_iter().collect();
+        let mut seen = BTreeSet::new();
+        for p in &r.pieces {
+            if !available.contains(&p.group) || !seen.insert(p.group) {
+                return Err(issue("Restore the missing or hidden source, or remove it from the job."));
+            }
+            if !p.is_design() {
+                bounds(doc, p)?;
+            }
+        }
+        return doc.layers.first().map(|l| l.id).ok_or_else(|| issue("Add a layer to the drawing."));
+    }
     if !doc.swatches.iter().any(|s| s.name == cut::INK && s.spot) {
         return Err(issue("Restore the named CutContour spot ink before using this layout."));
     }
@@ -169,7 +184,7 @@ pub fn inspect(doc: &Document) -> Result<Value> {
     if let Some(roll) = &r.roll {
         return tools::layout(doc,&r,roll).map(|l|json!({"units":"pt","placed":l.copies.len(),"unplaced":0,"widthMm":roll.width_mm,"heightMm":l.height_mm,"placements":l.copies,"settings":r}));
     }
-    if r.version == 2 {
+    if r.version >= 2 {
         return Ok(json!({"units":"pt","placed":0,"unplaced":r.pieces.len(),"settings":r}));
     }
     Ok(json!({"units":"pt","placed":r.pieces.len(),"unplaced":0,"settings":r}))
@@ -177,6 +192,7 @@ pub fn inspect(doc: &Document) -> Result<Value> {
 
 pub fn drawing(doc: &Document, stage: Stage) -> Result<Document> {
     let r = recipe(doc)?;
+    let r = if stage == Stage::Bleed && r.version == 3 && !r.has_sheet() { design::workspace(doc)? } else { r };
     if stage == Stage::Nest && !r.has_sheet() {
         return Err(issue("Re-nest the pieces to check clearances after changing print settings."));
     }
@@ -207,11 +223,22 @@ fn project(doc: &Document, r: &Recipe, stage: Stage, layers: ProofLayers) -> Res
     let layer = validate(doc, r)?;
     let mut out = doc.clone();
     out.artboards.retain(|b| b.id == r.artboard);
+    if r.version == 3 && (stage != Stage::Nest || !r.has_sheet()) {
+        let mut area = out.artboards[0].rect;
+        for p in &r.pieces {
+            let pad = p.bleed.as_ref().map_or(0., |b| b.mm) + p.cut.as_ref().map_or(0., |c| c.offset_mm.max(0.));
+            let pad = pad * Unit::Millimeters.points();
+            let b = design::bounds(doc, p.group)?;
+            let extent = doc.node(p.group).and_then(|n| n.visual_bounds()).map_or(b, |v| b.union(v));
+            area = area.union(extent.inflate(pad, pad));
+        }
+        out.artboards[0].rect = area;
+    }
     if stage == Stage::Nest && r.has_sheet() {
         out.artboards[0].rect = stock(r);
         out.artboards[0].color = None;
     }
-    if r.version == 2 {
+    if r.version >= 2 {
         return tools::drawing(doc, out, r, layer, stage, layers);
     }
     let mut pieces = Vec::with_capacity(r.pieces.len());
@@ -241,6 +268,9 @@ fn project(doc: &Document, r: &Recipe, stage: Stage, layers: ProofLayers) -> Res
 }
 
 pub fn pdf(doc: &Document, stage: Stage) -> Result<Vec<u8>> {
+    if stage == Stage::Cut && !recipe(doc)?.pieces.iter().any(Piece::cuts_enabled) {
+        return Err(issue("Apply a cut to at least one piece before exporting a cut plate."));
+    }
     let out = drawing(doc, stage)?;
     let options = super::bleed::print_options(
         doc,
@@ -325,7 +355,7 @@ pub fn export_inks(doc: &Document, nested: bool, report: &mut Value) -> Result<(
             if nested && r.roll.as_ref().is_some_and(|v| !v.groups.contains(&p.group)) {
                 continue;
             }
-            if p.cut.as_ref().is_none_or(|c| c.enabled) {
+            if p.cuts_enabled() {
                 inks.insert(p.cut.as_ref().map_or(cut::INK, |c| c.ink.as_str()).to_owned());
             }
         }
@@ -345,8 +375,12 @@ pub fn piece_settings(doc: &Document, stage: Stage) -> Result<Value> {
         .pieces
         .iter()
         .map(|p| match stage {
-            Stage::Cut => json!({"group":p.group,"paths":p.cuts,"settings":p.cut.clone().unwrap_or_default()}),
-            _ => json!({"group":p.group,"prepared":p.bleed.is_none(),"settings":p.bleed}),
+            Stage::Cut => {
+                let mut settings = p.cut.clone().unwrap_or_default();
+                settings.enabled = p.cuts_enabled();
+                json!({"group":p.group,"paths":p.cuts,"settings":settings})
+            }
+            _ => json!({"group":p.group,"prepared":!p.is_design() && p.bleed.is_none(),"settings":p.bleed}),
         })
         .collect::<Vec<_>>();
     Ok(json!({"pieces":rows,"artboard":r.artboard}))

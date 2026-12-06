@@ -832,3 +832,86 @@ fn cutter_stock_uses_fresh_sheets_at_full_scale_without_repacking_print() {
     assert!(s.execute("cutter.proof", &json!({"settings":settings})).is_err());
     assert!(Arc::ptr_eq(&original, &s.doc().unwrap().doc));
 }
+
+#[test]
+fn design_pieces_are_live_before_cut_and_after_partial_preparation() {
+    use crate::cmd::production_nest::prepared::{self, Stage, design, tools};
+    let (mut s, group, mask, art) = clipped_drawing("M10 10H70V80H10Z");
+    let shape = s.execute("shape.rectangle", &json!({"x":100,"y":18,"width":50,"height":35})).unwrap()["id"].clone();
+    let before = s.doc().unwrap().doc.clone();
+    let rows = s.execute("output.pieces", &json!({})).unwrap();
+    let ids: Vec<_> = rows["pieces"].as_array().unwrap().iter().map(|p| p["group"].clone()).collect();
+    assert_eq!(ids, [group.clone(), shape.clone()]);
+    assert!(!ids.contains(&mask) && !ids.contains(&art));
+    let r = design::workspace(&before).unwrap();
+    assert!(!r.pieces.iter().any(prepared::Piece::cuts_enabled));
+    assert_eq!(tools::silhouettes(&before, &r, Stage::Nest).unwrap().len(), 2);
+    assert!(!prepared::present(&before));
+    assert!(Arc::ptr_eq(&before, &s.doc().unwrap().doc));
+    let stock = json!({"groups":[group,shape],"widthMm":200,"marginMm":5,"endMarginMm":13,"gapMm":2,"quarterTurns":true,"copies":2});
+    assert_eq!(s.execute("nest.repack", &stock).unwrap()["placed"], 4);
+    let nested = s.doc().unwrap().doc.clone();
+    let sheet = s.execute("nest.inspect", &json!({})).unwrap();
+    let height = sheet["heightMm"].as_f64().unwrap();
+    let mm = vectorcraft_doc::Unit::Millimeters.points();
+    for placed in sheet["placements"].as_array().unwrap() {
+        assert!(placed["bounds"]["y0"].as_f64().unwrap() >= 13. * mm - 1e-6);
+        assert!(placed["bounds"]["y1"].as_f64().unwrap() <= (height - 13.) * mm + 1e-6);
+    }
+    assert_eq!(nested.layers, before.layers);
+    assert!(prepared::drawing(&nested, Stage::Nest).is_ok());
+    assert!(prepared::pdf(&nested, Stage::Cut).is_err());
+    s.execute("nest.remove", &json!({})).unwrap();
+    assert!(!prepared::present(&s.doc().unwrap().doc));
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(prepared::recipe(&s.doc().unwrap().doc).unwrap().has_sheet());
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert!(!prepared::present(&s.doc().unwrap().doc));
+    s.execute("bleed.setPieces", &json!({"groups":[shape],"method":"solid","mm":2.,"color":"#ffffff"})).unwrap();
+    assert_eq!(s.execute("output.pieces", &json!({})).unwrap()["pieces"].as_array().unwrap().len(), 2);
+    s.execute("cut.setPieces", &json!({"groups":[group],"enabled":true,"holes":true,"offsetMm":0.,"ink":"CutContour"})).unwrap();
+    let doc = &s.doc().unwrap().doc;
+    let cut = prepared::drawing(doc, Stage::Cut).unwrap();
+    assert_eq!(cut.layers[0].geometric_bounds(), before.node(serde_json::from_value(mask).unwrap()).unwrap().geometric_bounds());
+    assert_eq!(doc.layers, before.layers);
+    let reopened = vectorcraft_format::load(&vectorcraft_format::save_file(doc)).unwrap();
+    assert_eq!(prepared::drawing(&reopened, Stage::Cut).unwrap().layers, cut.layers);
+    s.execute("shape.rectangle", &json!({"x":170,"y":10,"width":10,"height":15})).unwrap();
+    assert_eq!(s.execute("output.pieces", &json!({})).unwrap()["pieces"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn design_library_respects_layer_visibility_and_never_cuts_a_pick_box() {
+    use crate::cmd::production_nest::prepared::{self, Stage, design};
+    let (mut s, open) = drawing("M10 20L50 60L80 20");
+    let original = s.doc().unwrap().doc.clone();
+    let r = design::workspace(&original).unwrap();
+    assert_eq!(prepared::tools::silhouettes(&original, &r, Stage::Nest).unwrap().len(), 1);
+    assert!(s.execute("cut.setPieces", &json!({"groups":[open],"enabled":true,"holes":true,"offsetMm":0.,"ink":"CutContour"})).is_err());
+    assert!(Arc::ptr_eq(&original, &s.doc().unwrap().doc));
+    let mut hidden = (*original).clone();
+    Arc::make_mut(&mut hidden.layers[0]).visible = false;
+    assert!(design::sources(&hidden).unwrap().is_empty());
+    let mut excluded = (*original).clone();
+    if let vectorcraft_doc::NodeKind::Layer { printable, .. } = &mut Arc::make_mut(&mut excluded.layers[0]).kind {
+        *printable = false;
+    }
+    assert!(design::sources(&excluded).unwrap().is_empty());
+}
+
+#[test]
+fn additional_design_artwork_does_not_change_an_existing_sheet_or_cut_plate() {
+    use crate::cmd::production_nest::prepared::{self, Stage};
+    let (mut s, group, _) = print_piece();
+    s.execute("bleed.setPieces", &json!({"groups":[group],"method":"solid","mm":2,"color":"#00ffff"})).unwrap();
+    s.execute("nest.repack", &json!({"groups":[group],"widthMm":150,"marginMm":3,"gapMm":4,"copies":2,"quarterTurns":true})).unwrap();
+    let before = s.doc().unwrap().doc.clone();
+    let sheet = prepared::inspect(&before).unwrap();
+    let plate = prepared::drawing(&before, Stage::Cut).unwrap();
+    let extra = s.execute("shape.rectangle", &json!({"x":180,"y":45,"width":10,"height":10})).unwrap()["id"].clone();
+    let library = s.execute("output.pieces", &json!({})).unwrap();
+    assert!(library["pieces"].as_array().unwrap().iter().any(|p| p["group"] == extra));
+    let current = &s.doc().unwrap().doc;
+    assert_eq!(prepared::inspect(current).unwrap(), sheet);
+    assert_eq!(prepared::drawing(current, Stage::Cut).unwrap().layers[0].geometric_bounds(), plate.layers[0].geometric_bounds());
+}

@@ -61,6 +61,7 @@ impl Inspector {
             for (tool, title, icon) in choices {
                 if ToggleButton::new(title, Bind::given(active == tool))
                     .icon(IconId::new(icon))
+                    .variant(if active == tool { craft::ui::style::Variant::SECONDARY } else { craft::ui::style::Variant::GHOST })
                     .size(craft::theme::ControlSize::Sm)
                     .arrangement(Arrangement::Stacked)
                     .show(ui)
@@ -78,15 +79,51 @@ impl Inspector {
     }
 }
 
+fn legacy(doc: &Document) -> bool {
+    !prepared::present(doc)
+        && (vectorcraft_engine::cmd::production_cut::linked(doc) || !matches!(vectorcraft_engine::cmd::production_nest::settings(doc), Ok(None)))
+}
+
+fn card(ui: &mut Ui, contents: impl FnOnce(&mut Ui)) {
+    egui::Frame::group(ui.style()).inner_margin(14.).corner_radius(10.).fill(ui.visuals().faint_bg_color).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 9.;
+        contents(ui);
+    });
+}
+
 pub(crate) fn controls(app: &mut VectorcraftApp, ui: &mut Ui) {
     let Some(st) = app.session.active() else { return };
     let doc = st.doc.clone();
-    let active = Inspector::picker(ui, st.uid);
-    if prepared::present(&doc) {
-        match prepared::recipe(&doc) {
-            Ok(r) => piece_controls::show(app, ui, &doc, &r, active),
-            Err(e) => {
-                Text::new(crate::i18n::msg(&e.to_string())).show(ui);
+    let uid = st.uid;
+    let job = (!legacy(&doc)).then(|| preview(app, ui.ctx(), &doc));
+    let count = job
+        .as_ref()
+        .and_then(|j| j.result.get()?.as_ref().ok())
+        .map_or(st.selection.objects.len(), |p| piece_controls::selected(app, &doc, &p.recipe).len());
+    ui.add_space(6.);
+    ui.horizontal(|ui| {
+        ui.strong(tl!("Job inspector"));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.weak(format!("{} {}", count, tl!("selected")));
+        });
+    });
+    ui.add_space(8.);
+    let active = Inspector::picker(ui, uid);
+    ui.add_space(6.);
+    if let Some(job) = job {
+        match job.result.get() {
+            Some(Ok(proof)) => {
+                piece_controls::show(app, ui, &doc, &proof.recipe, active);
+            }
+            Some(Err(e)) => {
+                ui.label(crate::i18n::msg(e));
+                if let Ok(r) = prepared::design::workspace(&doc) {
+                    piece_controls::show(app, ui, &doc, &r, active);
+                }
+            }
+            None => {
+                ui.spinner();
             }
         }
         return;
@@ -212,6 +249,7 @@ fn filtered_picture(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>, pr
         Box::new(move || {
             let result = vectorcraft_engine::guard::catch_panic(|| {
                 cancel::scope(&task.token, None, || {
+                    let recipe = if recipe.has_sheet() { prepared::recipe(&source).map_err(|e| e.to_string())? } else { recipe };
                     let drawing = prepared::output_preview(&source, &recipe, layers).map_err(|e| e.to_string())?;
                     cancel::check().map_err(|e| e.to_string())?;
                     Ok(Picture::render(&ctx, drawing, bounds))
@@ -248,12 +286,17 @@ fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
         Box::new(move || {
             let result = vectorcraft_engine::guard::catch_panic(|| {
                 cancel::scope(&task.token, None, || {
-                    let recipe = prepared::recipe(&source).map_err(|e| e.to_string())?;
-                    let proof = prepared::output_drawing(&source, &recipe).map_err(|e| e.to_string())?;
+                    let recipe = prepared::design::workspace(&source).map_err(|e| e.to_string())?;
+                    let placed = if recipe.has_sheet() { prepared::recipe(&source).map_err(|e| e.to_string())? } else { recipe.clone() };
+                    let proof = prepared::output_drawing(&source, &placed).map_err(|e| e.to_string())?;
                     let b = proof.artboards[0].rect;
                     let picture = Picture::render(&ctx, proof, b);
-                    let hits = prepared::tools::silhouettes(&source, &recipe, Stage::Nest).map_err(|e| e.to_string())?;
+                    let hits = prepared::tools::silhouettes(&source, &placed, Stage::Nest).map_err(|e| e.to_string())?;
                     let mut renderer = vectorcraft_render::Renderer::new();
+                    let mut counts = std::collections::BTreeMap::new();
+                    for (id, _) in &hits {
+                        *counts.entry(*id).or_insert(0) += 1;
+                    }
                     let mut rows = Vec::with_capacity(recipe.pieces.len());
                     for p in &recipe.pieces {
                         cancel::check().map_err(|e| e.to_string())?;
@@ -264,7 +307,7 @@ fn preview(app: &VectorcraftApp, ctx: &Context, doc: &Arc<Document>) -> Job {
                             group: p.group,
                             name: library::name(&source, p.group),
                             size: source.node(p.frame).and_then(|n| n.geometric_bounds()).map(|b| b.size()),
-                            copies: hits.iter().filter(|(id, _)| *id == p.group).count(),
+                            copies: counts.get(&p.group).copied().unwrap_or_default(),
                             thumbnail,
                         });
                     }
@@ -283,12 +326,12 @@ pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
     let Some(st) = app.session.active() else {
         return false;
     };
-    if !prepared::present(&st.doc) {
+    if legacy(&st.doc) {
         let doc = st.doc.clone();
         if crate::production_nest::canvas(app, ui) {
             return true;
         }
-        library::candidates(app, ui, &doc);
+        library::candidates(app, ui, &doc, Vec::new());
         return false;
     }
     let source = st.doc.clone();
@@ -303,15 +346,22 @@ pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
     match result {
         Ok(proof) => {
             library::show(app, ui, &proof.rows, Some(&proof.recipe));
+            if proof.rows.is_empty() {
+                ui.centered_and_justified(|ui| ui.weak(tl!("Add visible artwork in Design to start a job.")));
+                return true;
+            }
+            ui.add_space(8.);
             let key = egui::Id::unique(("output-proof-layers", app.session.active().map(|s| s.uid)));
             let mut layers = ui.ctx().data_mut(|m| m.get_temp(key)).unwrap_or(prepared::ProofLayers::ALL);
             ui.horizontal_wrapped(|ui| {
-                ui.strong(if proof.recipe.has_sheet() { tl!("Sheet") } else { tl!("Artwork") });
+                ui.strong(if proof.recipe.has_sheet() { tl!("Sheet") } else { tl!("Design artwork") });
                 ui.label(format!("{} · {} {}", size_label(proof.bounds.size()), proof.hits.len(), tl!("pieces placed")));
                 ui.separator();
-                ui.checkbox(&mut layers.artwork, tl!("Artwork"));
-                ui.checkbox(&mut layers.cuts, tl!("Cut paths"));
-                ui.add_enabled(proof.recipe.version == 2 && layers.artwork, egui::Checkbox::new(&mut layers.bleed, tl!("Bleed")));
+                ui.toggle_value(&mut layers.artwork, tl!("Artwork"));
+                ui.toggle_value(&mut layers.cuts, tl!("Cut paths"));
+                ui.add_enabled_ui(proof.recipe.version >= 2 && layers.artwork, |ui| {
+                    ui.toggle_value(&mut layers.bleed, tl!("Show bleed"));
+                });
                 viewport::bounds_toggle(ui);
             });
             ui.ctx().data_mut(|m| m.insert_temp(key, layers));
@@ -410,4 +460,38 @@ pub(crate) fn replace_color(app: &mut VectorcraftApp, args: &serde_json::Value) 
             result
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use craft::host::{Host, ManualJobs};
+    use vectorcraft_engine::Session;
+
+    #[test]
+    fn unprepared_library_and_canvas_follow_design_edits_without_linking() {
+        let mut session = Session::new();
+        session.execute("file.new", &json!({"width":160,"height":90})).unwrap();
+        session.execute("shape.rectangle", &json!({"x":10,"y":10,"width":20,"height":40})).unwrap();
+        let mut app = VectorcraftApp::new(session, Default::default());
+        let ctx = Context::default();
+        let workers = Arc::new(ManualJobs::new());
+        app.ui_ctx = Some(ctx.clone());
+        app.host = Arc::new(Host::builder(app.host.app().clone()).jobs(workers.clone()).build());
+        for count in 1..=2 {
+            let doc = app.session.doc().unwrap().doc.clone();
+            let job = preview(&app, &ctx, &doc);
+            assert!(workers.run_next());
+            let proof = job.result.get().unwrap().as_ref().unwrap();
+            assert_eq!(proof.rows.len(), count);
+            assert_eq!(proof.rows.iter().map(|r| r.group).collect::<Vec<_>>(), proof.hits.iter().map(|h| h.0).collect::<Vec<_>>());
+            select_all(&mut app, true).unwrap().unwrap();
+            assert_eq!(app.session.doc().unwrap().selection.objects.len(), count);
+            assert!(Arc::ptr_eq(&doc, &app.session.doc().unwrap().doc));
+            assert!(!prepared::present(&doc));
+            if count == 1 {
+                app.session.execute("path.create", &json!({"d":"M40 10H90V60Z"})).unwrap();
+            }
+        }
+    }
 }

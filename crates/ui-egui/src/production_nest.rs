@@ -231,7 +231,7 @@ pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
                 thumbnail: p.textures.get(i).cloned(),
             })
             .collect::<Vec<_>>();
-        crate::output::library::show(app, ui, &rows, None);
+        crate::output::library::candidates(app, ui, &doc, rows);
     }
     crate::output::viewport::bounds_toggle(ui);
     Text::new(format!(

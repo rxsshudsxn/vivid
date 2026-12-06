@@ -370,6 +370,11 @@ fn contour_copies(panels: &[PanelArt], sheet: &Sheet) -> Result<Vec<Placement>> 
 
 pub(super) fn specs() -> Vec<CommandSpec> {
     vec![
+        cmd!(query "output.pieces", "List Output pieces", [], None, "{} visible Design artwork and saved Output settings", has_doc, |s, _| {
+            let doc = &s.doc()?.doc;
+            let r = prepared::design::workspace(doc)?;
+            Ok(json!({"pieces": r.pieces, "sheet":r.has_sheet()}))
+        }),
         cmd!(
             "nest.set",
             "Set nested sheet",
@@ -432,7 +437,7 @@ pub(super) fn specs() -> Vec<CommandSpec> {
             "Re-nest pieces",
             [],
             None,
-            "{groups:[id],widthMm,marginMm,gapMm,quarterTurns,copies} nest by printable contours on roll stock",
+            "{groups:[id],widthMm,marginMm,endMarginMm?,gapMm,quarterTurns,copies} nest by printable contours on roll stock",
             has_doc,
             prepared::tools::repack
         ),
@@ -444,9 +449,14 @@ pub(super) fn specs() -> Vec<CommandSpec> {
                     doc.extra.remove(KEY);
                     if prepared::present(doc) {
                         let mut r = prepared::recipe(doc)?;
-                        if r.version == 2 {
+                        if r.version >= 2 {
                             r.roll = None;
-                            doc.extra.insert(prepared::KEY.into(), json!(r));
+                            r.pieces.retain(|p| !p.is_design() || p.cut.is_some() || p.bleed.is_some());
+                            if r.pieces.is_empty() {
+                                doc.extra.remove(prepared::KEY);
+                            } else {
+                                doc.extra.insert(prepared::KEY.into(), json!(r));
+                            }
                         } else {
                             doc.extra.remove(prepared::KEY);
                         }

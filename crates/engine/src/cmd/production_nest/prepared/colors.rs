@@ -26,8 +26,7 @@ fn art(doc: &Document, args: &Value) -> Result<Art> {
     let mut roots = Vec::new();
     for id in groups {
         let group = doc.node(id).ok_or_else(|| issue("A selected piece is missing."))?;
-        if let Some(r) = &r {
-            let p = r.pieces.iter().find(|p| p.group == id).ok_or_else(|| issue("Select a prepared piece."))?;
+        if let Some(p) = r.as_ref().and_then(|r| r.pieces.iter().find(|p| p.group == id && !p.is_design())) {
             roots.extend(group.children().into_iter().flatten().filter(|n| n.id != p.frame && !p.cuts.contains(&n.id)).map(|n| n.id));
         } else if group.clips() {
             roots.extend(group.children().into_iter().flatten().skip(1).map(|n| n.id));

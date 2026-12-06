@@ -104,10 +104,57 @@ fn bounds_key() -> egui::Id {
 }
 pub(crate) fn bounds_toggle(ui: &mut Ui) {
     let mut bounds = ui.ctx().data_mut(|m| m.get_temp(bounds_key())).unwrap_or(false);
-    if ui.checkbox(&mut bounds, tl!("Bounds")).changed() {
+    if ui.toggle_value(&mut bounds, tl!("Bounds")).changed() {
         ui.ctx().data_mut(|m| m.insert_temp(bounds_key(), bounds));
     }
 }
+/// Keep physical marks readable at any zoom. Only make labels for visible ticks.
+fn rulers(ui: &Ui, view: CanvasView, bounds: Rect, labelled: bool, shapes: &mut Vec<egui::Shape>) {
+    let mm = vectorcraft_doc::Unit::Millimeters.points();
+    let pixels = mm * view.zoom;
+    let target = 64. / pixels;
+    let base = 10_f64.powf(target.log10().floor());
+    let step = if target <= base * 2. {
+        2. * base
+    } else if target <= base * 5. {
+        5. * base
+    } else {
+        10. * base
+    };
+    if !step.is_finite() || step <= 0. {
+        return;
+    }
+    let origin = view.to_screen(bounds.origin());
+    let top = if labelled { ui.text_style_height(&egui::TextStyle::Small) + 6. } else { 0. };
+    let color = ui.visuals().weak_text_color();
+    let font = egui::TextStyle::Small.resolve(ui.style());
+    for horizontal in [true, false] {
+        let (start, limit, length) = if horizontal {
+            (view.rect.left() - origin.x, view.rect.right() - origin.x, bounds.width())
+        } else {
+            (view.rect.top() - origin.y, view.rect.bottom() - origin.y, bounds.height())
+        };
+        let first = (f64::from(start) / (step * pixels)).ceil().max(0.) as i64;
+        let last = (f64::from(limit).min(length * view.zoom) / (step * pixels)).floor() as i64;
+        for i in first..=last.min(first.saturating_add(256)) {
+            let value = i as f64 * step;
+            let delta = (value * pixels) as f32;
+            let galley =
+                ui.painter().layout_no_wrap(format!("{value:.2}").trim_end_matches('0').trim_end_matches('.').to_owned(), font.clone(), color);
+            let size = galley.size();
+            let (pos, tick, dir) = if horizontal {
+                (origin + egui::vec2(delta - size.x * 0.5, -size.y - 8. - top), origin + egui::vec2(delta, -3. - top), egui::vec2(0., -4.))
+            } else {
+                (origin + egui::vec2(-size.x - 9., delta - size.y * 0.5), origin + egui::vec2(-3., delta), egui::vec2(-4., 0.))
+            };
+            if view.rect.contains_rect(egui::Rect::from_min_size(pos, size)) {
+                shapes.push(egui::Shape::line_segment([tick, tick + dir], egui::Stroke::new(1., color)));
+                shapes.push(egui::Shape::galley(pos, galley, color));
+            }
+        }
+    }
+}
+
 fn sheet(
     app: &mut VectorcraftApp,
     ui: &mut Ui,
@@ -166,6 +213,7 @@ fn sheet(
         .show(ui, |ui, env| {
             if let Some(space) = canvas_space(&env.env) {
                 let mut shapes = paint(app, ui.ctx(), space.view);
+                rulers(ui, space.view, bounds, !selected.is_empty(), &mut shapes);
                 if ui.ctx().data_mut(|m| m.get_temp::<bool>(bounds_key())).unwrap_or(false) {
                     for (_, curve) in hits {
                         let b = curve.bounding_box();
@@ -173,7 +221,26 @@ fn sheet(
                         shapes.push(egui::Shape::closed_line(corners.to_vec(), ui.visuals().widgets.noninteractive.fg_stroke));
                     }
                 }
-                for (_, curve) in hits.iter().filter(|(id, _)| selected.contains(id)) {
+                let mut labels = Vec::new();
+                for (id, curve) in hits.iter().filter(|(id, _)| selected.contains(id)) {
+                    let b = curve.bounding_box();
+                    let corners = [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)].map(|p| space.view.to_screen(p.into()));
+                    let stroke = ui.visuals().selection.stroke;
+                    shapes.push(egui::Shape::closed_line(corners.to_vec(), stroke));
+                    for corner in corners {
+                        let handle = egui::Rect::from_center_size(corner, egui::Vec2::splat(5.));
+                        shapes.push(egui::Shape::rect_filled(handle, 0., ui.visuals().panel_fill));
+                        shapes.push(egui::Shape::rect_stroke(handle, 0., stroke, egui::StrokeKind::Inside));
+                    }
+                    let text = super::library::name(&doc, *id);
+                    let galley = ui.painter().layout_no_wrap(text, egui::TextStyle::Small.resolve(ui.style()), stroke.color);
+                    let pos = corners[0] - egui::vec2(0., galley.size().y + 4.);
+                    let box_rect = egui::Rect::from_min_size(pos, galley.size()).expand(2.);
+                    if area.contains_rect(box_rect) && !labels.iter().any(|b: &egui::Rect| b.intersects(box_rect)) {
+                        labels.push(box_rect);
+                        shapes.push(egui::Shape::rect_filled(box_rect, 2., ui.visuals().panel_fill));
+                        shapes.push(egui::Shape::galley(pos, galley, stroke.color));
+                    }
                     let mut points = vec![];
                     vectorcraft_geom::flatten(curve.clone(), (0.6 / space.view.zoom).max(0.01), |el| match el {
                         vectorcraft_geom::PathEl::MoveTo(p) => {

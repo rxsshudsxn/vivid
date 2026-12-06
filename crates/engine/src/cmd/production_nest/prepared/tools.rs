@@ -1,5 +1,5 @@
 //! Non-destructive print settings for groups with approved perimeter and hole paths.
-use super::{Piece, Recipe, Stage, issue, recipe};
+use super::{Piece, Recipe, Stage, design, issue};
 use crate::{Result, Session};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -43,6 +43,8 @@ pub struct Roll {
     pub groups: Vec<NodeId>,
     pub width_mm: f64,
     pub margin_mm: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_margin_mm: Option<f64>,
     pub gap_mm: f64,
     pub quarter_turns: bool,
     pub copies: u32,
@@ -62,6 +64,7 @@ pub(super) fn validate_settings(r: &Recipe) -> Result<()> {
         selected(r, &v.groups)?;
         if !(1.0..=100000.).contains(&v.width_mm)
             || !(0.0..v.width_mm / 2.).contains(&v.margin_mm)
+            || v.end_margin_mm.is_some_and(|m| !(0.0..=10000.).contains(&m))
             || !(0.0..=1000.).contains(&v.gap_mm)
             || v.copies == 0
             || u64::from(v.copies) * v.groups.len() as u64 > u64::from(super::LIMIT)
@@ -108,7 +111,10 @@ impl Change {
     }
 }
 pub fn plan(doc: &Arc<Document>, v: &Value, stage: Stage) -> Result<Change> {
-    let mut r = recipe(doc)?;
+    if super::super::settings(doc)?.is_some() || super::cut::linked(doc) {
+        return Err(issue("Remove the previous single-panel setup before starting a multi-piece job."));
+    }
+    let mut r = design::workspace(doc)?;
     let ids: Vec<NodeId> = serde_json::from_value(v["groups"].clone()).map_err(|_| issue("Select pieces first."))?;
     let ids = selected(&r, &ids)?;
     let mut args = v.as_object().cloned().ok_or_else(|| issue("Expected piece settings."))?;
@@ -135,7 +141,12 @@ pub fn plan(doc: &Arc<Document>, v: &Value, stage: Stage) -> Result<Change> {
             "Re-nest pieces"
         }
     };
-    r.version = 2;
+    // Discovery is transient. Unused artwork must never become a required link.
+    r.pieces.retain(|p| !p.is_design() || p.cut.is_some() || p.bleed.is_some() || r.roll.as_ref().is_some_and(|roll| roll.groups.contains(&p.group)));
+    r.version = if r.pieces.iter().any(Piece::is_design) { 3 } else { 2 };
+    if r.pieces.len() > super::LIMIT as usize {
+        return Err(issue("Too many pieces for one production job."));
+    }
     validate_settings(&r)?;
     super::validate(doc, &r)?;
     if stage != Stage::Nest {
@@ -187,9 +198,21 @@ fn offset(p: &PathData, amount: f64) -> Result<PathData> {
     Ok(out)
 }
 fn print_edge(doc: &Document, p: &Piece) -> Result<PathData> {
-    offset(trim(doc, p)?, p.cut.as_ref().filter(|c| c.enabled).map_or(0., |c| c.offset_mm))
+    let amount = p.cut.as_ref().filter(|c| c.enabled).map_or(0., |c| c.offset_mm);
+    if p.is_design() {
+        return offset(&design::boundary(doc, p.group)?, amount);
+    }
+    offset(trim(doc, p)?, amount)
 }
 fn envelope(doc: &Document, p: &Piece) -> Result<PathData> {
+    if p.is_design() {
+        let mut outline = design::picking(doc, p.group)?;
+        let extra = p.cut.as_ref().filter(|c| c.enabled).map_or(0., |c| c.offset_mm.max(0.)) + p.bleed.as_ref().map_or(0., |b| b.mm);
+        if extra > 0. {
+            outline = offset(&outline, extra)?;
+        }
+        return Ok(outline);
+    }
     let mut outline = match &p.bleed {
         Some(b) => offset(&print_edge(doc, p)?, b.mm)?,
         None => prepared_mask(doc, p)?.clone(),
@@ -244,8 +267,9 @@ pub struct Layout {
 pub(super) fn layout(doc: &Document, r: &Recipe, roll: &Roll) -> Result<Layout> {
     use super::super::contours::Strip;
     let margin = roll.margin_mm * mm();
+    let end = roll.end_margin_mm.unwrap_or(roll.margin_mm) * mm();
     let tolerance = 0.01 * mm();
-    let blank = Strip::new(roll.width_mm * mm() - 2. * margin, 100000. * mm() - 2. * margin, roll.gap_mm * mm(), tolerance);
+    let blank = Strip::new(roll.width_mm * mm() - 2. * margin, 100000. * mm() - 2. * end, roll.gap_mm * mm(), tolerance);
     let mut shapes = Vec::new();
     for p in r.pieces.iter().filter(|p| roll.groups.contains(&p.group)) {
         cancel::check()?;
@@ -301,7 +325,7 @@ pub(super) fn layout(doc: &Document, r: &Recipe, roll: &Roll) -> Result<Layout> 
                     }
                     let mut attempt = strip.clone();
                     if let Some((x, y)) = attempt.place(profile) {
-                        let rect = Rect::new(margin + x, margin + y, margin + x + b.width(), margin + y + b.height());
+                        let rect = Rect::new(margin + x, end + y, margin + x + b.width(), end + y + b.height());
                         if best.as_ref().is_none_or(|(_, prev): &(_, Copy)| rect.y1 < prev.bounds.y1) {
                             best = Some((
                                 attempt,
@@ -331,7 +355,7 @@ pub(super) fn layout(doc: &Document, r: &Recipe, roll: &Roll) -> Result<Layout> 
     if answer.is_empty() {
         return Err(issue("No pieces fit the roll."));
     }
-    Ok(Layout { copies: answer, height_mm: ((best_bottom + margin) / mm()).ceil() })
+    Ok(Layout { copies: answer, height_mm: ((best_bottom + end) / mm()).ceil() })
 }
 /// Source identities and physical silhouettes for pointer selection on the Output preview.
 pub fn silhouettes(doc: &Document, r: &Recipe, stage: Stage) -> Result<Vec<(NodeId, vectorcraft_geom::BezPath)>> {
@@ -339,7 +363,7 @@ pub fn silhouettes(doc: &Document, r: &Recipe, stage: Stage) -> Result<Vec<(Node
     let mut hits = Vec::new();
     for p in &r.pieces {
         cancel::check()?;
-        let outline = trim(doc, p)?;
+        let outline = if p.is_design() { design::picking(doc, p.group)? } else { trim(doc, p)?.clone() };
         if let Some(sheet) = &sheet {
             for c in sheet.copies.iter().filter(|c| c.group == p.group) {
                 hits.push((p.group, outline.transformed(c.xf).to_bezpath()));
@@ -445,6 +469,17 @@ fn artwork(doc: &Document, out: &mut Document, p: &Piece, children: &[Arc<Node>]
     )
     .map_err(|_| issue("Could not isolate the bleed band outside trim."))?;
     let band = match b.method {
+        Method::Auto if p.is_design() => {
+            let source = children.first().ok_or_else(|| issue("Missing artwork."))?;
+            if source.path_data().is_some()
+                && source.appearance.stroke_width() == 0.
+                && source.appearance.fill().is_some_and(|f| f.visible && matches!(f.paint, Paint::Solid { .. }))
+            {
+                vec![Arc::new(Node::path(out.alloc_id(), expanded.clone(), (*source.appearance).clone()))]
+            } else {
+                mirror(out, &face, trim, b.mm * mm())?
+            }
+        }
         Method::Auto => {
             // The backing and clipping path may each be a ring with an unpainted
             // middle. Only the requested band outside the cut needs coverage.
@@ -492,8 +527,61 @@ fn artwork(doc: &Document, out: &mut Document, p: &Piece, children: &[Arc<Node>]
     let band = clip(out, &ring, band);
     Ok(Node::group(out.alloc_id(), vec![Arc::new(band), Arc::new(face)]))
 }
+fn set_ink(out: &mut Document, line: &mut Node, c: &Cut) -> Result<()> {
+    let (mut swatch, _) = super::cut::cut_ink();
+    swatch.name = c.ink.clone();
+    if let Some(sw) = out.swatches.iter().find(|s| s.name == c.ink) {
+        if !sw.spot {
+            return Err(issue("The selected ink is a process colour."));
+        }
+        swatch = sw.clone();
+    } else {
+        out.swatches.push(swatch.clone())
+    }
+    let Paint::Solid { color, .. } = swatch.paint else { return Err(issue("The spot swatch needs a solid alternate colour.")) };
+    let stroke = line.appearance.stroke_mut().ok_or_else(|| issue("Missing cut stroke."))?;
+    stroke.paint = Paint::Solid { color, swatch: Some(c.ink.clone()), tint: 1. };
+    stroke.overprint = true;
+    Ok(())
+}
+
+fn design_piece(doc: &Document, out: &mut Document, p: &Piece, original: &Node, stage: Stage, layers: super::ProofLayers) -> Result<Node> {
+    if stage != Stage::Cut
+        && layers.artwork
+        && (!layers.bleed || p.bleed.as_ref().is_none_or(|b| b.mm == 0.))
+        && (stage == Stage::Bleed || !layers.cuts || !p.cuts_enabled())
+    {
+        return Ok(original.clone());
+    }
+    let mut items = Vec::new();
+    if stage != Stage::Cut && layers.artwork {
+        let source = out.reid(original);
+        let art =
+            if let Some(b) = p.bleed.as_ref().filter(|b| layers.bleed && b.mm > 0.) { artwork(doc, out, p, &[Arc::new(source)], b)? } else { source };
+        items.push(Arc::new(art));
+    }
+    if stage != Stage::Bleed
+        && layers.cuts
+        && let Some(c) = p.cut.as_ref().filter(|c| c.enabled)
+    {
+        let mut edge = print_edge(doc, p)?;
+        if !c.holes && edge.subpaths.len() > 1 {
+            let parts: Vec<_> = edge.subpaths.into_iter().map(|part| PathData::new(vec![part])).collect();
+            let paths: Vec<_> = parts.iter().map(|p| (p, vectorcraft_geom::FillRule::NonZero)).collect();
+            edge = ops::try_unite_all(&paths).map_err(|_| issue("Could not isolate the outer paths."))?;
+        }
+        let mut line = Node::path(out.alloc_id(), edge, super::cut::cut_ink().1);
+        set_ink(out, &mut line, c)?;
+        items.push(Arc::new(line));
+    }
+    Ok(Node::group(p.group, items))
+}
+
 fn output_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage, layers: super::ProofLayers) -> Result<Node> {
     let original = doc.node(p.group).ok_or_else(|| issue("Missing source piece."))?;
+    if p.is_design() {
+        return design_piece(doc, out, p, original, stage, layers);
+    }
     let mut n = original.clone();
     let items = n.children_mut().ok_or_else(|| issue("Missing piece children."))?;
     let mut cuts = Vec::new();
@@ -506,20 +594,7 @@ fn output_piece(doc: &Document, out: &mut Document, p: &Piece, stage: Stage, lay
                 }
                 let geom = offset(path(doc, *id)?, if i == 0 { c.offset_mm } else { -c.offset_mm })?;
                 *line.path_data_mut().ok_or_else(|| issue("Missing cut path."))? = geom;
-                let (mut swatch, _) = super::cut::cut_ink();
-                swatch.name = c.ink.clone();
-                if let Some(sw) = out.swatches.iter().find(|s| s.name == c.ink) {
-                    if !sw.spot {
-                        return Err(issue("The selected ink is a process colour."));
-                    }
-                    swatch = sw.clone();
-                } else {
-                    out.swatches.push(swatch.clone())
-                }
-                let Paint::Solid { color, .. } = swatch.paint else { return Err(issue("The spot swatch needs a solid alternate colour.")) };
-                let stroke = line.appearance.stroke_mut().ok_or_else(|| issue("Missing cut stroke."))?;
-                stroke.paint = Paint::Solid { color, swatch: Some(c.ink.clone()), tint: 1. };
-                stroke.overprint = true;
+                set_ink(out, &mut line, c)?;
             }
             cuts.push(Arc::new(line));
         }
@@ -564,6 +639,17 @@ pub(super) fn drawing(doc: &Document, mut out: Document, r: &Recipe, layer: Node
         } else {
             nodes.push(Arc::new(n))
         }
+    }
+    if r.version == 3 {
+        if planned.is_none() {
+            design::replace_layers(&mut out, nodes);
+        } else {
+            let mut sheet = Node::layer(out.alloc_id(), "Output", vectorcraft_doc::LayerColor::Preset(0));
+            *sheet.children_mut().ok_or_else(|| issue("Missing Output layer."))? = nodes;
+            out.layers = vec![Arc::new(sheet)];
+            out.drop_lookup_cache();
+        }
+        return Ok(out);
     }
     out.layers.retain(|n| n.id == layer);
     *Arc::make_mut(&mut out.layers[0]).children_mut().ok_or_else(|| issue("Missing source layer."))? = nodes;

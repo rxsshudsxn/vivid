@@ -10,6 +10,7 @@ pub(crate) fn name(doc: &Document, id: NodeId) -> String {
     doc.node(id).and_then(|n| n.name.clone()).unwrap_or_else(|| format!("{} {}", tl!("Piece"), id))
 }
 
+#[derive(Clone)]
 pub(crate) struct Row {
     pub group: NodeId,
     pub name: String,
@@ -18,8 +19,8 @@ pub(crate) struct Row {
     pub thumbnail: Option<egui::TextureHandle>,
 }
 
-/// Before pieces have been registered, list the outer visible clipping groups that Cut can prepare.
-pub(super) fn candidates(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>) {
+/// Existing single-panel jobs keep their own linked proof and source selection.
+pub(crate) fn candidates(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, mut placed: Vec<Row>) {
     type Listing = (Weak<Document>, cancel::CancelToken, Arc<OnceLock<Vec<Row>>>);
     let key = egui::Id::unique("output-candidate-pieces");
     let cached = ui.ctx().data_mut(|m| m.get_temp::<Listing>(key));
@@ -38,26 +39,21 @@ pub(super) fn candidates(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Docume
             app.jobs().spawn(
                 "output-source-groups",
                 Box::new(move || {
-                    let mut pending: Vec<_> = source.layers.iter().rev().collect();
+                    let mut renderer = vectorcraft_render::Renderer::new();
                     let mut rows = Vec::new();
-                    while let Some(node) = pending.pop() {
+                    for group in prepared::design::sources(&source).unwrap_or_default() {
                         if token.is_cancelled() {
                             return;
                         }
-                        if !node.visible {
-                            continue;
-                        }
-                        if node.clips() {
-                            rows.push(Row {
-                                group: node.id,
-                                name: name(&source, node.id),
-                                size: node.geometric_bounds().map(|b| b.size()),
-                                copies: 0,
-                                thumbnail: None,
-                            });
-                        } else if let Some(children) = node.children() {
-                            pending.extend(children.iter().rev());
-                        }
+                        rows.push(Row {
+                            group,
+                            name: name(&source, group),
+                            size: prepared::design::bounds(&source, group).ok().map(|b| b.size()),
+                            copies: 1,
+                            thumbnail: renderer
+                                .render_thumbnail(&source, group, 80)
+                                .map(|image| ctx.load_texture("Source piece", crate::canvas::color_image_owned(image), egui::TextureOptions::LINEAR)),
+                        });
                     }
                     let _ = result.set(rows);
                     ctx.request_repaint();
@@ -67,7 +63,16 @@ pub(super) fn candidates(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Docume
         }
     };
     if let Some(rows) = ready.get() {
-        show(app, ui, rows, None);
+        if placed.is_empty() {
+            show(app, ui, rows, None);
+        } else {
+            let known: BTreeSet<_> = placed.iter().map(|row| row.group).collect();
+            placed.extend(rows.iter().filter(|r| !known.contains(&r.group)).cloned().map(|mut row| {
+                row.copies = 0;
+                row
+            }));
+            show(app, ui, &placed, None);
+        }
     }
 }
 pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rows: &[Row], recipe: Option<&prepared::Recipe>) {
@@ -81,7 +86,9 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rows: &[Row], recipe: 
         if let Some(r) = recipe { piece_controls::canvas_selection(app, ui, &doc, r, None) } else { st.selection.objects.iter().copied().collect() };
     let mut pick = None;
     let mut contents = |ui: &mut Ui| {
-        ui.strong(tl!("Job library"));
+        ui.add_space(10.);
+        ui.heading(tl!("Job library"));
+        ui.add_space(8.);
         let tabs = [Entry::new(false, format!("{} · {}", tl!("Pieces"), rows.len())), Entry::new(true, tl!("Sources").to_owned())];
         Segmented::new(tl!("Library contents"), Bind::bound(&mut sources), &tabs).show(ui);
         ui.separator();
@@ -93,7 +100,10 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rows: &[Row], recipe: 
             }
             return;
         }
-        TextField::new(tl!("Find a piece"), Bind::bound(&mut filter)).placeholder(tl!("Find a piece")).show(ui);
+        use craft::ui::contract::{Props as _, Sizing};
+        ui.add_space(6.);
+        TextField::search(tl!("Find a piece"), Bind::bound(&mut filter)).placeholder(tl!("Find a piece")).sizing(Sizing::FillWidth).show(ui);
+        ui.add_space(4.);
         ui.horizontal(|ui| {
             if Button::new(tl!("Select all")).show(ui).clicked() {
                 pick = Some((rows.iter().map(|row| row.group).collect(), false));
@@ -102,41 +112,60 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, rows: &[Row], recipe: 
                 pick = Some((BTreeSet::new(), false));
             }
         });
+        ui.add_space(8.);
         let query = filter.trim().to_lowercase();
         egui::ScrollArea::vertical().id_salt(key.with("rows")).show(ui, |ui| {
             let mut any = false;
             for row in rows.iter().filter(|row| row.name.to_lowercase().contains(&query)) {
                 any = true;
-                let detail = row.size.map(size_label).unwrap_or_default();
+                let detail = row
+                    .size
+                    .map(|size| {
+                        let unit = vectorcraft_doc::Unit::Millimeters.points();
+                        format!("{:.0} × {:.0} mm", size.width / unit, size.height / unit)
+                    })
+                    .unwrap_or_default();
                 let label = format!("{}\n{}  ×{}", row.name, detail, row.copies);
-                let h = ui.spacing().interact_size.y * 2.;
+                let h = ui.spacing().interact_size.y.max(28.) * 2.;
                 let button = match &row.thumbnail {
-                    Some(tex) => egui::Button::image_and_text((tex.id(), egui::Vec2::splat(h * 0.85)), label),
+                    Some(tex) => {
+                        let size = tex.size_vec2();
+                        egui::Button::image_and_text((tex.id(), size * (h * 0.72 / size.max_elem())), label)
+                    }
                     None => egui::Button::new(label),
                 };
                 let response = ui
-                    .push_id(row.group, |ui| ui.add(button.selected(selected.contains(&row.group)).min_size(egui::vec2(ui.available_width(), h))))
+                    .push_id(row.group, |ui| {
+                        ui.add(
+                            button
+                                .selected(selected.contains(&row.group))
+                                .frame_when_inactive(selected.contains(&row.group))
+                                .corner_radius(8.)
+                                .min_size(egui::vec2(ui.available_width(), h)),
+                        )
+                    })
                     .inner;
+                let response = response.on_hover_text(format!("{}  {}", row.name, row.size.map(size_label).unwrap_or_default()));
                 if response.clicked() {
                     let toggle = ui.input(|i| i.modifiers.shift || i.modifiers.command);
                     pick = Some(([row.group].into_iter().collect(), toggle));
                 }
             }
             if !any {
-                ui.label(if rows.is_empty() { tl!("Select a boundary on the canvas to start a cut.") } else { tl!("No matching pieces.") });
+                ui.label(if rows.is_empty() { tl!("No visible artwork in Design.") } else { tl!("No matching pieces.") });
             }
         });
     };
     if ui.available_width() >= 520. {
-        let width = (ui.available_width() * 0.22).clamp(165., 225.);
+        let width = (ui.available_width() * 0.22).clamp(176., 240.);
         egui::Panel::left(key).exact_size(width).show(ui, |ui| {
-            contents(ui);
+            egui::Frame::new().inner_margin(8.).show(ui, &mut contents);
         });
     } else {
         ui.menu_button(tl!("Job library"), |ui| {
             ui.set_max_height(300.);
             ui.set_width(190.);
-            contents(ui);
+            egui::Frame::new().inner_margin(8.).show(ui, &mut contents);
         });
     }
     ui.ctx().data_mut(|m| {

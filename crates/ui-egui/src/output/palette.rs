@@ -55,7 +55,7 @@ pub(super) fn show(app: &mut VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, g
     if groups.is_empty() {
         return;
     }
-    Section::new(tl!("Selection colours")).show(ui, |ui, _| {
+    Section::new(tl!("Artwork colours")).show(ui, |ui, _| {
         let id = ui.unique_id().with(("output-replacement", app.session.active().map(|s| s.uid), groups, Arc::as_ptr(doc) as usize));
         let mut choice = ui.ctx().data_mut(|m| m.get_temp::<Choice>(id));
         let has_images = rows(app, ui, doc, groups, false, &mut choice);
@@ -108,10 +108,8 @@ fn rows(app: &VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, groups: &BTreeSe
         Text::new(crate::i18n::msg(note)).show(ui);
     }
     if let Some(colors) = v["colors"].as_array() {
-        if pixels {
-            Text::new(format!("{} {}", colors.len(), tl!("colours"))).show(ui);
-        }
-        let h = ui.spacing().interact_size.y;
+        ui.weak(format!("{} {}", colors.len(), tl!("colours used")));
+        let h = ui.spacing().interact_size.y.max(32.);
         egui::ScrollArea::vertical().id_salt(("source-colours", pixels)).max_height(h * 5.).show_rows(ui, h, colors.len(), |ui, range| {
             for row in &colors[range] {
                 let (Some(key), Some(hex)) = (row["key"].as_str(), row["hex"].as_str()) else {
@@ -125,7 +123,7 @@ fn rows(app: &VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, groups: &BTreeSe
                     let (rect, chip) = ui.allocate_exact_size(egui::vec2(h * 0.8, h * 0.8), egui::Sense::click());
                     ui.painter().rect_filled(rect, 2., egui::Color32::from_rgb(r, g, b));
                     ui.painter().rect_stroke(rect, 2., ui.visuals().widgets.noninteractive.bg_stroke, egui::StrokeKind::Inside);
-                    let label = row["swatch"].as_str().unwrap_or(key);
+                    let label = row["swatch"].as_str().unwrap_or(hex);
                     let env = craft::ui::runtime::env::Env::of(ui);
                     let ink = craft::ui::style::StyleCx::of_env(ui.ctx(), &env).color(env.tokens.color.text.normal).egui();
                     if ui
@@ -138,6 +136,11 @@ fn rows(app: &VectorcraftApp, ui: &mut Ui, doc: &Arc<Document>, groups: &BTreeSe
                         || chip.on_hover_text(key).clicked()
                     {
                         *choice = Some(Choice { from: key.into(), to: hex.into(), rgb: [r, g, b], pixels, swatch: row["swatch"].is_string() });
+                    }
+                    if let Some(count) = row["count"].as_u64() {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.weak(format!("×{count}"));
+                        });
                     }
                 });
             }
