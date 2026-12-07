@@ -542,48 +542,71 @@ impl VectorcraftApp {
     /// Window › Arrange › Tile is on) and the isolation bar over it. While the current document is
     /// in a floating window, the tab strip's document draws as a pane.
     pub(crate) fn canvas_area(&mut self, ui: &mut egui::Ui) {
-        let opening = !self.opening.pending.is_empty();
+        use craft::ui::contract::{PaneEdge, Props as _, ShellPane, ShowContainer as _};
+        use craft::ui::runtime::env::{BodyMode, Env, ShellEntry};
+        use craft::ui::shell::{ShellRegion, ShellWords};
+        use craft::ui::style::SurfaceKind;
+
         let presenting = self.ui.presenting();
+        let output = self.ui.workspaces.set.current == crate::workspaces::OUTPUT;
+        let env = Env::of(ui);
+        let shell = env.get::<ShellEntry>().0;
+        let opening = !self.opening.pending.is_empty();
+        let tabs_visible = shell.as_ref().is_none_or(|s| s.tabs_visible() || (opening && s.body_mode() == BodyMode::Normal));
+        if output && !presenting && tabs_visible {
+            // The automatic pane remembers egui's initial interaction height, which can
+            // clip the document titles. Reserve the same height as the themed tabs.
+            let bar = &env.tokens.size.bar;
+            let height = if self.session.prefs.large_tabs { bar.title } else { bar.tab };
+            ShellRegion::pane(ShellPane::new("document_tabs").edge(PaneEdge::Top).extent(height))
+                .surface(SurfaceKind::Background)
+                .id_salt("document_tabs")
+                .label(env.words::<ShellWords>().document_tabs.clone())
+                .show(ui, |ui, _| chrome::doc_tabs(self, ui));
+        }
         // The tab strip and the document are two closures of one panel: they take the app in
         // turn, and a borrow that fails (a closure re-entered) skips its part.
         let app = std::cell::RefCell::new(self);
-        CanvasPanel::new()
-            .opening(opening)
-            .tabs(|ui, _cx| {
+        let panel = CanvasPanel::new();
+        let panel = if output {
+            panel
+        } else {
+            panel.opening(opening).tabs(|ui, _cx| {
                 if !presenting && let Ok(mut app) = app.try_borrow_mut() {
                     chrome::doc_tabs(&mut app, ui);
                 }
             })
-            .show(ui, |ui, _cx| {
-                let Ok(mut app) = app.try_borrow_mut() else { return };
-                let app: &mut VectorcraftApp = &mut app;
-                app.canvas.windows.area = Some(ui.available_rect_before_wrap());
-                app.canvas.windows.last_noted = std::mem::take(&mut app.canvas.windows.noted);
-                let floats = crate::doc_windows::current_floats(app);
-                // The current window's body is in its floating window, drawn after this pane: the pane's drop catcher
-                // waits for it ([`crate::doc_windows::show`]).
-                app.canvas.panes.drops = floats.then(Vec::new);
-                if !canvas::tiled_area(app, ui) {
-                    if floats {
-                        let rect = ui.available_rect_before_wrap();
-                        if let Some(w) = crate::doc_windows::tab_window(app)
-                            && canvas::pane(app, ui, w, rect)
-                        {
-                            crate::doc_windows::show_window(app, w);
-                        }
-                    } else {
-                        canvas::show(app, ui);
+        };
+        panel.show(ui, |ui, _cx| {
+            let Ok(mut app) = app.try_borrow_mut() else { return };
+            let app: &mut VectorcraftApp = &mut app;
+            app.canvas.windows.area = Some(ui.available_rect_before_wrap());
+            app.canvas.windows.last_noted = std::mem::take(&mut app.canvas.windows.noted);
+            let floats = crate::doc_windows::current_floats(app);
+            // The current window's body is in its floating window, drawn after this pane: the pane's drop catcher
+            // waits for it ([`crate::doc_windows::show`]).
+            app.canvas.panes.drops = floats.then(Vec::new);
+            if !canvas::tiled_area(app, ui) {
+                if floats {
+                    let rect = ui.available_rect_before_wrap();
+                    if let Some(w) = crate::doc_windows::tab_window(app)
+                        && canvas::pane(app, ui, w, rect)
+                    {
+                        crate::doc_windows::show_window(app, w);
                     }
+                } else {
+                    canvas::show(app, ui);
                 }
-                // Over the canvas inside the rulers, so the rulers and scroll bars stay uncovered.
-                if !presenting
-                    && !floats
-                    && !menus::home_showing(app)
-                    && let Some(view) = app.canvas_view()
-                {
-                    chrome::isolation_bar(app, ui, view.rect);
-                }
-            });
+            }
+            // Over the canvas inside the rulers, so the rulers and scroll bars stay uncovered.
+            if !presenting
+                && !floats
+                && !menus::home_showing(app)
+                && let Some(view) = app.canvas_view()
+            {
+                chrome::isolation_bar(app, ui, view.rect);
+            }
+        });
     }
 
     /// Lay out the whole window, once per pass. The guard confines a pass that carries injected

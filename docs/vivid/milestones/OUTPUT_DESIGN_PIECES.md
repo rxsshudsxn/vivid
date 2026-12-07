@@ -37,3 +37,13 @@ To reproduce, create a filled square measuring 62.35 mm each way, apply a 3 mm o
 The rebuilt macOS bundle's CLI exported all three PDFs from a separate square using those settings. At 508 dpi (20 pixels/mm), horizontal and vertical centre lines measured 72.35 mm of print on both outputs and 68.35 mm between cut stroke centres. The old gap between artwork and bleed disappeared and the cut-only preview matched the previous render. The open unsaved job was left in the running version.
 
 The same focused command above passed 36 engine and 9 UI tests. Formatting, whitespace and engine all-target release Clippy checks passed with warnings outside the changed files. A second check generated bleed before cut. At offsets of −2, 0, 3 and 7 mm the rendered bleed pages were identical, and only the 7 mm cut increased the required placement width to 76.35 mm. No hardware was used.
+
+## Output document tab clearance
+
+7 December 2026, follow-up to 5b8a82446b. With two drawings open, the Job library and proof header covered the lower part of both document titles. The automatic pane used the initial interaction height even when the actual document tabs were taller. Reserve the resolved tab height in Output, follow the large-tab preference and inset the proof controls from the library divider. Keep the existing visibility rules and keyboard navigation.
+
+The macOS safe-mode review used two temporary SVG drawings with a circle and a rounded rectangle. At 1440 × 900 and 1050 × 690 points the titles and close buttons were visible above the library. At the smaller size the proof controls wrapped below the tabs. The paired accessibility trees identified both document tabs, their selected states, the library and all four preview toggles. The operator's unsaved documents were left open.
+
+An initial shared change failed the Design test for releasing a drag over a floating window in one frame. The previous binary passed that test, so the correction is scoped to Output. The regression test checks both visible titles and the accessible tab strip against the document region while changing the tab preference in both directions.
+
+All 94 focused UI tests passed, covering document windows, canvas panes, tab reordering, document dragging, Output and the whole-window smoke test. The macOS bundle, formatting, whitespace and release Clippy checks for all UI targets succeeded. Clippy warnings were outside the modified files. Full workspace CI was not run.

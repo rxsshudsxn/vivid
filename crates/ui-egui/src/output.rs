@@ -350,19 +350,21 @@ pub(crate) fn canvas(app: &mut VectorcraftApp, ui: &mut Ui) -> bool {
                 ui.centered_and_justified(|ui| ui.weak(tl!("Add visible artwork in Design to start a job.")));
                 return true;
             }
-            ui.add_space(8.);
             let key = egui::Id::unique(("output-proof-layers", app.session.active().map(|s| s.uid)));
             let mut layers = ui.ctx().data_mut(|m| m.get_temp(key)).unwrap_or(prepared::ProofLayers::ALL);
-            ui.horizontal_wrapped(|ui| {
-                ui.strong(if proof.recipe.has_sheet() { tl!("Sheet") } else { tl!("Design artwork") });
-                ui.label(format!("{} · {} {}", size_label(proof.bounds.size()), proof.hits.len(), tl!("pieces placed")));
-                ui.separator();
-                ui.toggle_value(&mut layers.artwork, tl!("Artwork"));
-                ui.toggle_value(&mut layers.cuts, tl!("Cut paths"));
-                ui.add_enabled_ui(proof.recipe.version >= 2 && layers.artwork, |ui| {
-                    ui.toggle_value(&mut layers.bleed, tl!("Show bleed"));
+            let pad = craft::ui::runtime::env::Env::of(ui).tokens.space.pad.regular;
+            egui::Frame::new().inner_margin(pad).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(if proof.recipe.has_sheet() { tl!("Sheet") } else { tl!("Design artwork") });
+                    ui.label(format!("{} · {} {}", size_label(proof.bounds.size()), proof.hits.len(), tl!("pieces placed")));
+                    ui.separator();
+                    ui.toggle_value(&mut layers.artwork, tl!("Artwork"));
+                    ui.toggle_value(&mut layers.cuts, tl!("Cut paths"));
+                    ui.add_enabled_ui(proof.recipe.version >= 2 && layers.artwork, |ui| {
+                        ui.toggle_value(&mut layers.bleed, tl!("Show bleed"));
+                    });
+                    viewport::bounds_toggle(ui);
                 });
-                viewport::bounds_toggle(ui);
             });
             ui.ctx().data_mut(|m| m.insert_temp(key, layers));
             if layers == prepared::ProofLayers::ALL {
