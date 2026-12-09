@@ -554,7 +554,7 @@ fn a_document_a_script_opened_from_a_linked_file_stays_read_only_in_later_runs()
     let art = fresh_folder("gate-linked-runs").join("art");
     std::fs::create_dir_all(&art).unwrap();
     let p = |f: std::path::PathBuf| f.to_string_lossy().into_owned();
-    let (pic, inner, poster) = (p(art.join("photo.png")), p(art.join("inner.vectorcraft")), p(art.join("poster.vectorcraft")));
+    let (pic, inner, poster) = (p(art.join("photo.png")), p(art.join("inner.vivid")), p(art.join("poster.vectorcraft")));
     write(&pic, &png(60, 30, RED));
     let mut s = session();
     place(&mut s, &pic);

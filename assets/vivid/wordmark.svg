@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 216 64" width="216" height="64" role="img" aria-labelledby="title">
+  <title id="title">vivid.</title>
+  <g fill="#0F0F10">
+    <path d="M4 20h12l12 29 11-29h12L33 60H22z"/>
+    <path d="M58 20h11v40H58zM77 20h12l12 29 11-29h12l-18 40H95zM132 20h11v40h-11z"/>
+    <circle cx="63.5" cy="8" r="5.7"/><circle cx="137.5" cy="8" r="5.7"/>
+    <path fill-rule="evenodd" d="M183 3h11v57h-11v-5c-3 4-8 6-14 6-12 0-20-9-20-21s8-21 20-21c6 0 11 2 14 6zm-11 26c-7 0-12 5-12 11s5 11 12 11 11-5 11-11-4-11-11-11z"/>
+  </g>
+  <circle cx="207" cy="55.5" r="5.5" fill="#FF2D8A"/>
+</svg>

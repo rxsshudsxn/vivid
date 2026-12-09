@@ -118,6 +118,16 @@ pub fn tool_definitions() -> Vec<Value> {
             false,
         ),
         tool(
+            "review_path_move",
+            "Move a named path for review",
+            "Live desktop only. Copy reviewTarget from a fresh doc_inspect. Move one named path by dx and dy in document coordinates, then show its before/after position and native Undo in the Agent window.",
+            obj(
+                json!({"target":{"type":"object"},"id":{"type":"integer"},"dx":num("Horizontal displacement"),"dy":num("Vertical displacement")}),
+                &["target", "id", "dx", "dy"],
+            ),
+            false,
+        ),
+        tool(
             "command_batch",
             "Run several commands",
             "Run steps in order; each edit is its own undo step, or with atomic:true the whole batch is one (named `label`, else after its first edit; `atomic` says which documents). A step's id is a command id, or draw_path / draw_shape with that tool's arguments as params (its result is the tool's: the new object's `id`). A param string that is exactly \"$N.path\" (N: 0-based step index) or \"$last.path\" takes that value from an earlier step's result, e.g. {\"id\":\"$1.id\"}; \"$$\" starts a literal \"$\". Returns completed, failed, results and created (the ids draw_path / draw_shape steps made, in order). Stops on the first error by default. At most 256 steps; kept step results total at most 8 MiB, past which the batch stops with the reason.",

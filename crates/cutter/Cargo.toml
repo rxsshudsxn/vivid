@@ -1,0 +1,13 @@
+[package]
+name = "vectorcraft-cutter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Vivid cutting jobs and the GS-24 diagnostic transport"
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nusb = "0.2.3"

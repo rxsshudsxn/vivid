@@ -75,6 +75,7 @@ fn substitute_warnings_follow_current_font_inventory() {
 impl VectorcraftApp {
     /// Run a UI or engine command by id. The single entry point for every frontend path.
     pub fn run(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        crate::agent::activity::before_command(self, id)?;
         self.beacon.command(id);
         let touch_workspace = self.session.prefs.touch_workspace;
         let result = self.run_now(id, params);

@@ -70,13 +70,14 @@ pub fn about_info(app: &mut VectorcraftApp) -> AboutInfo {
     let discord = discord_url(app);
     let links = crate::community::link_urls(app).map(|(label, url)| AboutLink::new(tl!(label), url));
     let mut built_with =
-        tl!("Part of ArtCraft. MIT OR Apache-2.0. Fonts: Source Sans 3, Inter, JetBrains Mono (OFL). Icons: Lucide (ISC) + VectorCraft.").to_string();
+        tl!("Built on VectorCraft. MIT OR Apache-2.0. Fonts: Source Sans 3, Inter, JetBrains Mono (OFL). Icons: Lucide (ISC) + VectorCraft.")
+            .to_string();
     // The GPU the window renders with, for bug reports (Preferences › Performance picks it).
     if let Some(adapter) = &app.graphics_adapter {
         built_with.push('\n');
         built_with.push_str(&crate::i18n::fmt(tl!("Graphics: {adapter}"), &[("adapter", adapter.as_str())]));
     }
-    let mut info = AboutInfo::new("VectorCraft", tl!("Open-source vector illustration in pure Rust."), env!("CARGO_PKG_VERSION"))
+    let mut info = AboutInfo::new("Vivid", tl!("Agent-native vector design."), env!("CARGO_PKG_VERSION"))
         .links(links)
         .built_with(built_with)
         .icon(crate::brand::image());

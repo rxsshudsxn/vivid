@@ -14,7 +14,7 @@ pub struct AutomationArgs {
 }
 
 impl AutomationArgs {
-    /// The roots the environment gives (`VECTORCRAFT_AUTOMATION_READ_ROOT` / `_WRITE_ROOT`), until
+    /// The roots the environment gives (`VIVID_AUTOMATION_READ_ROOT` / `_WRITE_ROOT`), until
     /// the command line gives its own.
     pub fn new(read_root: Option<PathBuf>, write_root: Option<PathBuf>) -> Self {
         Self { read_roots: read_root.into_iter().collect(), write_roots: write_root.into_iter().collect(), read_given: false, write_given: false }

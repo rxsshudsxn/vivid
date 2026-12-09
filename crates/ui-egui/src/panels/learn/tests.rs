@@ -106,6 +106,7 @@ fn the_catalog_is_valid() {
 #[test]
 fn explore_tutorials_on_the_app_bar_shows_and_hides_the_learn_panel() {
     let mut app = app();
+    app.run("file.new", json!({})).unwrap();
     let ctx = app.ui_ctx.clone().expect("a window");
     assert!(!shown(&app));
     click_with(&mut app, "Explore tutorials", |app, events| shell_frame(app, &ctx, events));

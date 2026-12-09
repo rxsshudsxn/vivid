@@ -4,12 +4,12 @@ use std::process::Command;
 
 use serde_json::Value;
 
-/// Returns the path of `name` in `vectorcraft-cli-fileio-<pid>` in the temp folder. The first call
+/// Returns the path of `name` in `vivid-cli-fileio-<pid>` in the temp folder. The first call
 /// removes that folder and creates it again empty.
 fn tmp(name: &str) -> String {
     static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
     let dir = DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("vectorcraft-cli-fileio-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("vivid-cli-fileio-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -138,14 +138,14 @@ fn raster_export_rejects_invalid_ppi() {
 #[test]
 fn help_lists_readable_formats() {
     let out = ok(&["--help"]);
-    assert!(out.contains("Readable formats: .vectorcraft") && out.contains(".ait") && out.contains(".webp"), "{out}");
+    assert!(out.contains("Readable formats: .vi, .vivid, .vectorcraft") && out.contains(".ait") && out.contains(".webp"), "{out}");
 }
 
 #[test]
 fn help_lists_perf_deep() {
     let out = ok(&["--help"]);
     assert!(
-        out.contains("vectorcraft-cli perf [--paths N] [--deep]") && out.contains("--deep also times") && out.contains("with the peak so far on"),
+        out.contains("vivid-cli perf [--paths N] [--deep]") && out.contains("--deep also times") && out.contains("with the peak so far on"),
         "{out}"
     );
 }

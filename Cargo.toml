@@ -50,6 +50,7 @@ craft-color-ui = { git = "https://github.com/storytold/craft-libs", rev = "a4b6d
 craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "a4b6d3b6ca04a65d5972339b808d1049a14c7167" }
 craft-fonts-build = { git = "https://github.com/storytold/craft-libs", rev = "a4b6d3b6ca04a65d5972339b808d1049a14c7167" }
 # internal
+vectorcraft-cutter = { path = "crates/cutter" }
 vectorcraft-geom = { path = "crates/geom" }
 vectorcraft-color = { path = "crates/color" }
 vectorcraft-doc = { path = "crates/doc" }

@@ -94,6 +94,24 @@ impl Fake {
     }
 }
 
+#[test]
+fn workspace_switch_stays_centred_between_home_and_search_on_resize() {
+    use crate::tests::panel_harness::Panel;
+
+    let mut app = app(true);
+    app.services.native_menu = Some(NativeMenu::new(Box::new(Fake::default())));
+    app.ui = crate::workspaces::fresh_desktop_ui();
+    let mut window = Panel::new(app, |app, ui| app.ui(ui));
+    for width in [1440.0, 860.0] {
+        window.room(vec2(width, 600.0)).frame();
+        window.frame();
+        let switch = window.rect("Design").union(window.rect("Output"));
+        assert!((switch.center().x - window.ctx().content_rect().center().x).abs() <= 1.0, "{switch:?} at window width {width}");
+        assert!(window.rect("Home").right() <= switch.left());
+        assert!(switch.right() <= window.rect("Search commands").left());
+    }
+}
+
 /// The app with the fake native menu (or none), driven a whole frame at a time like the desktop
 /// app.
 struct Mac {

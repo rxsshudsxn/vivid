@@ -77,7 +77,7 @@ pub use encode::{
 };
 pub(crate) use encode::{anti_alias, background, with_single_artboard};
 pub(crate) use export::with_artboard_fills;
-pub(crate) use export::{EXPORT_PARAMS, export_crop, isolated};
+pub(crate) use export::{EXPORT_PARAMS, enclosed, export_crop, isolated};
 pub use export::{export_doc, export_source, selection_doc, unused_option_notes};
 pub(crate) use load::decode_native_file;
 use load::err;
@@ -129,6 +129,33 @@ pub use vectorcraft_format::write_atomic;
 
 use super::{CommandSpec, Result, Session, always, bad, cmd, has_doc, has_selection};
 use crate::EngineError;
+
+pub(super) fn same_file(a: &str, b: &str) -> bool {
+    let canon = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| std::path::PathBuf::from(p));
+    std::path::Path::new(a) == std::path::Path::new(b) || canon(a) == canon(b)
+}
+
+/// Open the attached library for editing, or activate its existing tab. The Edit command
+/// selects this native file as its save destination even when it has the legacy extension.
+pub(super) fn edit_library_file(s: &mut Session, path: &str) -> Result<()> {
+    let open = s.documents().iter().position(|st| st.path.as_deref().is_some_and(|p| same_file(p, path)));
+    if let Some(i) = open {
+        s.set_active(i);
+    } else {
+        s.execute("document.open", &json!({ "path": path }))?;
+    }
+    use_resource_destination(s, path)
+}
+
+/// Editing an attached native resource explicitly selects its backing file for Save.
+/// Imported artwork can still use the source location to resolve its linked assets.
+pub(super) fn use_resource_destination(s: &mut Session, path: &str) -> Result<()> {
+    let st = s.doc_mut()?;
+    if st.format == "vectorcraft" && st.path.as_deref().is_some_and(|p| same_file(p, path)) {
+        st.needs_native_save_as = false;
+    }
+    Ok(())
+}
 
 mod access;
 mod commands;

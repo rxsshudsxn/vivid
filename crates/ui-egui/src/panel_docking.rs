@@ -167,10 +167,55 @@ pub(crate) fn default_workspace(fronts: &[&str]) -> Workspace<String> {
     if !icons.is_empty() {
         columns.push(Column::new(icons).with_iconic(true));
     }
-    let tools = Column::new(vec![Group::new(vec![crate::toolbar::TOOLS.to_owned()], 0)]).with_steps(1);
+    Workspace::new(editor_layout(columns, true))
+}
+
+/// The Vivid inspector uses one column. Keep the other panels' usual reopening locations
+/// so preferences reconciliation and the Window menu respect the narrower layout.
+pub(crate) fn inspector_workspace(groups: &[(&[&str], Option<f32>)], width: f32, tools: bool) -> Workspace<String> {
+    let groups = groups
+        .iter()
+        .map(|(ids, height)| {
+            let mut group = Group::new(ids.iter().map(|id| (*id).to_owned()).collect(), 0);
+            group.height = *height;
+            group
+        })
+        .collect();
+    let layout = editor_layout(vec![Column::new(groups).with_width(width)], tools);
+    let original = default_workspace(&[]);
+    let hidden = original
+        .layout()
+        .panels()
+        .into_iter()
+        .filter(|id| !layout.contains(id))
+        .filter_map(|id| original.layout().location(id).ok().map(|location| (id.clone(), location)))
+        .collect();
+    Workspace::from_parts(layout, hidden, Vec::new())
+}
+
+fn editor_layout(columns: Vec<Column<String>>, show_tools: bool) -> Layout<String> {
     let centre = Node::split(Axis::X, BESIDE_DOCK, Node::tabs(vec![CANVAS.to_owned()], 0), Node::dock(DockEdge::End, columns));
-    let root = Node::split(Axis::X, BESIDE_DOCK, Node::dock(DockEdge::Start, vec![tools]), centre);
-    Workspace::new(Layout::new(Some(root), Vec::new()))
+    let root = if show_tools { with_tool_column(centre) } else { centre };
+    Layout::new(Some(root), Vec::new())
+}
+
+fn with_tool_column(centre: Node<String>) -> Node<String> {
+    let tools = Column::new(vec![Group::new(vec![crate::toolbar::TOOLS.to_owned()], 0)]).with_steps(1);
+    Node::split(Axis::X, BESIDE_DOCK, Node::dock(DockEdge::Start, vec![tools]), centre)
+}
+
+/// Older Output layouts drew their toolbar inside the canvas, including when the user moved the inspectors.
+pub(crate) fn migrate_output_rail(ws: &mut Workspace<String>) {
+    let tools = crate::toolbar::TOOLS.to_owned();
+    if ws.layout().contains(&tools) {
+        return;
+    }
+    let mut layout = ws.layout().clone();
+    if let Some(root) = layout.root.take() {
+        layout.root = Some(with_tool_column(root));
+        let hidden = ws.hidden().iter().filter(|(id, _)| *id != tools).cloned().collect();
+        ws.replace(Workspace::from_parts(layout, hidden, ws.floated().to_vec()));
+    }
 }
 
 /// Fits a loaded or switched-to workspace to the panels the app knows now ([`registered`]):
@@ -289,6 +334,10 @@ pub(crate) fn column_of<'a>(layout: &'a Layout<String>, panel: &str) -> Option<(
         _ => None,
     };
     Some((edge, column))
+}
+
+pub(crate) fn artwork_outline_open(app: &VectorcraftApp) -> bool {
+    matches!(column_of(layout_of(&app.ui), "layers"), Some((Some((DockEdge::Start, _)), _))) && visible(app, "layers")
 }
 
 /// Is the dock's outer column of panels (Properties · Layers · Libraries) collapsed to icons?
@@ -1111,6 +1160,7 @@ pub(crate) fn place_floating(app: &mut VectorcraftApp, panel: &str, pos: egui::P
 pub(crate) struct Specs {
     /// The UI language's code.
     lang: &'static str,
+    output_workspace: bool,
     /// Each toolbar made with New Toolbar: its id and name.
     toolbars: Vec<(u32, String)>,
     /// Each library panel of the layout: its id and tab text.
@@ -1135,6 +1185,7 @@ impl Specs {
             .collect();
         Specs {
             lang: crate::i18n::current().code(),
+            output_workspace: app.ui.workspaces.set.current == crate::workspaces::OUTPUT,
             toolbars: app.ui.custom_toolbars.iter().map(|bar| (bar.id, bar.name.clone())).collect(),
             libraries,
             grids,
@@ -1143,6 +1194,14 @@ impl Specs {
 
     /// The tab text of `panel`.
     fn label(&self, panel: &str) -> String {
+        if self.output_workspace {
+            match panel {
+                "artboards" => return tl!("Sheet").to_string(),
+                "separations" => return tl!("Separations").to_string(),
+                "preflight" => return tl!("Output inspector").to_string(),
+                _ => {}
+            }
+        }
         if panel == CANVAS {
             return tl!("Canvas").to_string();
         }
@@ -1377,6 +1436,7 @@ pub(crate) fn modal_window_up(app: &VectorcraftApp) -> bool {
     (!app.ui.palette_open && app.ui_ctx.as_ref().is_some_and(|ctx| any_open(ctx, OpenFilter::Modal)))
         || app.dialogs().is_some_and(|d| d.with(|h| h.shows_modal()))
         || crate::prefs_dialog::is_open(app)
+        || app.agent.setup_open()
         || app.shortcuts_dialog.is_some()
         || app.file_dialog_open()
 }

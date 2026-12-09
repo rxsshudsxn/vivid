@@ -97,7 +97,7 @@ impl Exporter<'_> {
             let unpainted = fill.is_none() && !run.style.has_stroke();
             if let Some(text) = plain.as_deref().filter(|_| unpainted || self.area_paint(fill, true)) {
                 self.invisible = true;
-                crate::forms::form(s, Mark::Invisible, |s| {
+                crate::forms::form(s, Mark::Invisible, None, |s| {
                     s.push_transform(&text_space);
                     // The paint only lets the writer write the text; the glyphs it can't write
                     // as text draw nothing, and colour bitmap glyphs are drawn already.
@@ -109,7 +109,7 @@ impl Exporter<'_> {
                 // they are written again as invisible text, straight where they stand, so they can
                 // still be selected, searched and copied.
                 self.invisible = true;
-                crate::forms::form(s, Mark::Invisible, |s| {
+                crate::forms::form(s, Mark::Invisible, None, |s| {
                     s.push_transform(&text_space);
                     self.glyph_text(s, &layout, i, text, &Paint::solid(Color::gray(0.0)), false, Some(true));
                     s.pop();
@@ -153,7 +153,7 @@ impl Exporter<'_> {
     fn text_items(&mut self, s: &mut Surface, items: &[AppearanceItem], bp: &BezPath, path: &Path, page: Rect, tb: Rect) {
         for item in items {
             match item {
-                AppearanceItem::Fill(fl) if fl.visible => self.overprinting(s, fl.overprint, &fl.paint, |ex, s| {
+                AppearanceItem::Fill(fl) if fl.visible => self.overprinting(s, fl.overprint, &fl.paint, None, |ex, s| {
                     if !ex.area(s, path, krilla::paint::FillRule::NonZero, &fl.paint, (fl.opacity, fl.blend), tb, bp.bounding_box(), true)
                         && let Some(paint) = ex.paint(s, &fl.paint, tb)
                     {
@@ -170,7 +170,9 @@ impl Exporter<'_> {
                     }
                 }),
                 AppearanceItem::Stroke(st) if st.visible && st.width > 0.0 => {
-                    self.overprinting(s, st.overprint, &st.paint, |ex, s| ex.stroke(s, bp, path, FillRule::NonZero, st, page, tb))
+                    self.overprinting(s, st.overprint, &st.paint, Some(st.paint_bounds(bp.bounding_box())), |ex, s| {
+                        ex.stroke(s, bp, path, FillRule::NonZero, st, page, tb)
+                    })
                 }
                 _ => {}
             }

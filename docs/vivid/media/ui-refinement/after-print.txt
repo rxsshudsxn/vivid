@@ -1,0 +1,123 @@
+AXApplication Vivid
+AXWindow *Untitled-1 — Vivid (Safe Mode)
+AXGroup
+AXWindow Print Settings
+Heading Print Settings
+AXButton Close
+AXGroup Print Preset
+AXStaticText Print Preset
+AXPopUpButton Print Preset
+AXButton New…
+AXGroup Print settings
+AXGroup Printer
+AXStaticText Printer
+AXPopUpButton Printer
+AXButton Refresh
+AXList Sections
+AXGroup General
+AXGroup Marks and Bleed
+AXGroup Output
+AXGroup Graphics
+AXGroup Color Management
+AXGroup Advanced
+AXGroup Summary
+AXGroup Print preview image
+AXButton Image box
+AXStaticText Artboard 1
+792 × 612 pt · 100%
+AXGroup
+AXGroup General
+AXGroup Copies
+AXStaticText Copies
+AXIncrementor Copies
+AXStaticText Collate
+AXCheckBox Collate
+AXStaticText Reverse Order
+AXCheckBox Reverse Order
+AXGroup Artboards
+Heading Artboards
+AXRadioGroup Artboards
+AXStaticText All
+AXRadioButton All
+AXStaticText Range:
+AXRadioButton Range:
+AXStaticText Ignore Artboards (all the art as one page)
+AXRadioButton Ignore Artboards (all the art as one page)
+AXGroup
+AXStaticText Range
+AXTextField Range
+AXStaticText Skip Blank Artboards
+AXCheckBox Skip Blank Artboards
+AXGroup Media
+Heading Media
+AXGroup
+AXStaticText Size
+AXPopUpButton Size
+AXGroup
+AXStaticText Width
+AXIncrementor Width
+AXGroup
+AXStaticText Height
+AXIncrementor Height
+AXGroup Orientation
+Heading Orientation
+AXStaticText Auto-Rotate (turn the paper to each artboard)
+AXCheckBox Auto-Rotate (turn the paper to each artboard)
+AXGroup
+AXStaticText Orientation
+AXPopUpButton Orientation
+AXStaticText Transverse (the page a quarter turn on the paper)
+AXCheckBox Transverse (the page a quarter turn on the paper)
+AXGroup Options
+Heading Options
+AXGroup
+AXStaticText Print Layers
+AXPopUpButton Print Layers
+AXGroup
+AXStaticText Placement
+AXRadioGroup Placement
+AXRadioButton Top left
+AXRadioButton Top
+AXRadioButton Top right
+AXRadioButton Left
+AXRadioButton Center
+AXRadioButton Right
+AXRadioButton Bottom left
+AXRadioButton Bottom
+AXRadioButton Bottom right
+AXGroup
+AXStaticText X
+AXIncrementor X
+AXGroup
+AXStaticText Y
+AXIncrementor Y
+AXGroup
+AXStaticText Scaling
+AXPopUpButton Scaling
+AXGroup
+AXStaticText Scale
+AXGroup Scale
+AXIncrementor Scale 1
+AXIncrementor Scale 2
+AXCheckBox Make all settings the same
+AXGroup
+AXStaticText Overlap
+AXIncrementor Overlap
+AXGroup
+AXStaticText Tile Range
+AXTextField Tile Range
+AXStaticText Copies per Sheet (as many as fit, in a grid)
+AXCheckBox Copies per Sheet (as many as fit, in a grid)
+AXGroup
+AXStaticText Gutter
+AXIncrementor Gutter
+AXGroup Actions
+AXButton Done
+AXButton Cancel
+AXButton Print
+AXGroup
+AXButton
+AXButton
+AXGroup
+AXGroup
+AXButton

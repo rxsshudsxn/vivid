@@ -1076,6 +1076,18 @@ fn run_ui_part10(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result
             crate::dialogs::open_export_as(app, s("format").as_deref(), p);
             Ok(Value::Null)
         }
+        "select.all" | "select.none" if app.ui.workspaces.set.current == crate::workspaces::OUTPUT => {
+            return crate::output::select_all(app, id == "select.all");
+        }
+        "output.replaceColor" => crate::output::replace_color(app, p),
+        "cut.setPieces" => crate::output::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Cut, p),
+        "bleed.setPieces" => crate::output::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Bleed, p),
+        "nest.repack" => crate::output::change(app, vectorcraft_engine::cmd::production_nest::prepared::Stage::Nest, p),
+        "nest.inspect" => crate::production_nest::inspect(app),
+        "bleed.inspect" => crate::production_bleed::inspect(app),
+        "cut.export" => crate::production_cut::export(app, s("path"), crate::production_cut::Export::Cut),
+        "bleed.export" => crate::production_cut::export(app, s("path"), crate::production_cut::Export::Bleed),
+        "nest.export" => crate::production_cut::export(app, s("path"), crate::production_cut::Export::Sheet),
         "file.exportAs" => io::export(app, s("format").as_deref(), s("path"), p),
         _ => return None,
     };

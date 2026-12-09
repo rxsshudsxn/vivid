@@ -120,6 +120,7 @@ impl Session {
             journal_query: false,
             defaults_only_ran: None,
             explicit_undo_group: None,
+            explicit_group_generation: 0,
             batch_stash: None,
             batch_steps: None,
             batch_paint_docs: Vec::new(),

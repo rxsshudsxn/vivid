@@ -78,7 +78,7 @@ fn progress_sink(out: SyncSender<String>, msg: &Value) -> Option<cancel::Progres
     }))
 }
 
-const INSTRUCTIONS: &str = "VectorCraft is a professional vector illustration app. Coordinates are \
+const INSTRUCTIONS: &str = "Vivid is a professional vector illustration app. Coordinates are \
 points in document space (y down, origin at the first artboard's top-left; a new document is 612×792). \
 Draw with draw_shape / draw_path, change colours with set_paint, look with render_preview and doc_inspect. \
 Every menu action is a command: find it with command_list and run it with command_run (or command_batch for several). New objects become \
@@ -91,6 +91,7 @@ vectorcraft://swatch/{name} read one thing at a time instead of the whole docume
 pub struct Server {
     backend: Box<dyn Backend>,
     initialized: bool,
+    client_name: String,
     /// Whether the client speaks the `2026-07-28` revision. Shared with the reader thread, which
     /// answers some requests itself while the engine is busy.
     modern: Arc<AtomicBool>,
@@ -225,7 +226,14 @@ fn write_reply(output: &mut impl Write, line: &str) -> std::io::Result<()> {
 
 impl Server {
     pub fn new(backend: Box<dyn Backend>) -> Self {
-        Self { backend, initialized: false, modern: Arc::new(AtomicBool::new(false)), logging: false, busy_after: DEFAULT_BUSY_AFTER }
+        Self {
+            backend,
+            initialized: false,
+            client_name: String::new(),
+            modern: Arc::new(AtomicBool::new(false)),
+            logging: false,
+            busy_after: DEFAULT_BUSY_AFTER,
+        }
     }
 
     /// How long a call runs before [`Server::serve`] turns away a request that would have to wait
@@ -402,7 +410,10 @@ impl Server {
 
     fn notification(&mut self, method: &str, _params: &Value) {
         match method {
-            "notifications/initialized" => self.initialized = true,
+            "notifications/initialized" => {
+                self.initialized = true;
+                self.backend.client_started(&self.client_name);
+            }
             "notifications/cancelled" | "notifications/progress" | "notifications/roots/list_changed" => {}
             other => log::debug!("ignoring notification {other}"),
         }
@@ -414,6 +425,7 @@ impl Server {
         }
         match method {
             "initialize" => {
+                self.client_name = params["clientInfo"]["name"].as_str().unwrap_or("").chars().take(96).collect();
                 let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or(PROTOCOL_VERSION);
                 let version = if SUPPORTED_VERSIONS.contains(&asked) { asked } else { PROTOCOL_VERSION };
                 self.modern.store(version == MODERN_VERSION, Ordering::Relaxed);
@@ -426,7 +438,7 @@ impl Server {
                         "completions": {},
                         "logging": {},
                     },
-                    "serverInfo": {"name": "vectorcraft", "title": "VectorCraft", "version": env!("CARGO_PKG_VERSION")},
+                    "serverInfo": {"name": "vivid-mcp", "title": "Vivid", "version": env!("CARGO_PKG_VERSION")},
                     "instructions": format!("{INSTRUCTIONS} Backend: {}.", self.backend.describe()),
                 }))
             }

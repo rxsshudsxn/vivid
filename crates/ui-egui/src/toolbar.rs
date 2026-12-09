@@ -125,6 +125,15 @@ pub(crate) fn strips_follow(app: &mut VectorcraftApp, owner: &Owner, shown: bool
     }
 }
 
+pub(super) const DESIGN_TOOLS: &[&[&str]] = &[
+    &["selection"],
+    &["directSelection", "groupSelection"],
+    &["pen", "addAnchor", "deleteAnchor", "anchorPoint"],
+    &["rectangle", "roundedRectangle", "ellipse", "polygon", "star", "lineSegment"],
+    &["type"],
+    &["hand"],
+];
+
 /// The Basic toolbar: (category, slots); each slot is a flyout group (first = default).
 pub const BASIC: &[(&str, &[&[&str]])] = &[
     ("Select", &[&["selection"], &["directSelection", "groupSelection"], &["lasso", "enclosingLasso", "magicWand"]]),
@@ -176,6 +185,8 @@ pub(crate) fn slots(app: &VectorcraftApp) -> Vec<(Option<&'static str>, Vec<&'st
         edited
     } else if app.ui.toolbar_advanced {
         TOOL_GROUPS.iter().map(|g| (None, g.iter().map(|t| t.id).collect())).collect()
+    } else if crate::workspaces::design(&app.ui) {
+        DESIGN_TOOLS.iter().map(|group| (None, group.to_vec())).collect()
     } else {
         BASIC.iter().flat_map(|(cat, ss)| ss.iter().enumerate().map(move |(i, s)| (if i == 0 { Some(*cat) } else { None }, s.to_vec()))).collect()
     }
@@ -257,6 +268,7 @@ fn strip_tools(app: &VectorcraftApp, parent: &Owner, first: &str) -> Vec<&'stati
 /// the chrome's density, so the dock resolves the grid's steps in its own.
 pub(crate) fn dock_grid(app: &VectorcraftApp, owner: &Owner) -> DockGrid {
     let cells = match owner {
+        Owner::Tools if app.ui.workspaces.set.current == crate::workspaces::OUTPUT => 5,
         Owner::Strip(parent, first) => strip_tools(app, parent, first).len(),
         _ => groups_of(app, owner).len() + 1,
     };
@@ -366,7 +378,9 @@ impl RailModel {
 
 /// [`rail_view`] over `model`, the rail's own.
 fn show_rail(app: &mut VectorcraftApp, ui: &mut Ui, owner: Owner, at: GroupAt, model: &mut RailModel) -> f32 {
+    let output_tools = owner == Owner::Tools && app.ui.workspaces.set.current == crate::workspaces::OUTPUT;
     let (slots, last_used) = match &owner {
+        Owner::Tools if output_tools => (rail_slots(&[(None, vec!["selection"]), (None, vec!["hand"]), (None, vec!["zoom"])]), Default::default()),
         Owner::Tools => (rail_slots(&slots(app)), app.ui.tools_last_used.clone()),
         Owner::Toolbar(id) => {
             let Some(bar) = bar_of(&app.ui, *id) else { return 0.0 };
@@ -408,8 +422,8 @@ fn show_rail(app: &mut VectorcraftApp, ui: &mut Ui, owner: Owner, at: GroupAt, m
     if app.session.prefs.tool_group_labels {
         rail = rail.captions();
     }
-    if own_bar {
-        rail = rail.tear_off().edit_toolbar(tl!("Edit Toolbar"));
+    if own_bar && !output_tools {
+        rail = rail.tear_off().edit_toolbar(if tools_panel && crate::workspaces::design(&app.ui) { tl!("More tools") } else { tl!("Edit Toolbar") });
     }
     if editing(app, &owner) {
         rail = rail.editing();
@@ -420,7 +434,9 @@ fn show_rail(app: &mut VectorcraftApp, ui: &mut Ui, owner: Owner, at: GroupAt, m
     };
     let measured = matches!(at, GroupAt::Measure(_));
     let footer = |ui: &mut Ui, footer: RailFooter| {
-        if tools_panel {
+        if output_tools {
+            crate::output::sheet_actions(app, ui);
+        } else if tools_panel {
             bottom_controls(app, ui, footer);
         } else if let Some(id) = bar {
             crate::custom_toolbars::add_menu(app, ui, id, footer, measured);
@@ -435,7 +451,9 @@ fn show_rail(app: &mut VectorcraftApp, ui: &mut Ui, owner: Owner, at: GroupAt, m
         // Not an error to report: a tool the command refuses stays unselected.
         app.run("tool.select", json!({ "tool": tool })).ok();
     }
-    if let Some(tool) = &out.double_clicked {
+    if let Some(tool) = &out.double_clicked
+        && (!output_tools || tool != "selection")
+    {
         // Tools without options answer with an error; a double click on one does nothing more.
         app.run("tool.options", json!({ "tool": tool })).ok();
     }

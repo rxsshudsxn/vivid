@@ -57,7 +57,7 @@ use craft::layers::ui::filter::{FilterBy, LayerFilter};
 use craft::layers::ui::options::LayersSettings;
 use craft::layers::ui::panel::{Groups, LayerRowLook, LayersPanel};
 use craft::layers::ui::thumbs::ThumbContents;
-use craft::ui::contract::{Bind, PlainData, Tracked};
+use craft::ui::contract::{Bind, Entry, PlainData, Show as _, Tracked};
 use craft::ui::list::ThumbSize;
 use egui::{Color32, Ui};
 use serde::{Deserialize, Serialize};
@@ -206,6 +206,17 @@ pub fn show(app: &mut VectorcraftApp, ui: &mut Ui) {
         }
     }
     let Some(uid) = app.session.active().map(|st| st.uid) else { return };
+    if crate::workspaces::design(&app.ui) && crate::panel_docking::artwork_outline_open(app) {
+        let current = app.view().map_or(0, |v| v.artboard);
+        let boards: Vec<_> =
+            app.session.active().into_iter().flat_map(|d| d.doc.artboards.iter().enumerate().map(|(i, b)| Entry::new(i, b.name.clone()))).collect();
+        let selected = craft::ui::pickers::Select::new(tl!("Artboard"), Bind::given(current), &boards).show(ui).value().copied();
+        if let Some(index) = selected
+            && let Err(error) = app.run("view.goToArtboard", json!({"index":index}))
+        {
+            app.status(error);
+        }
+    }
     // The reveal and the rename are requests: the pass that takes them sends them, and a second pass
     // in the frame sends none, as the panel acts on each once.
     let reveal = reveal_for(app);
@@ -302,7 +313,12 @@ fn reveal_for(app: &mut VectorcraftApp) -> Option<NodeId> {
     let id = match request {
         LayersReveal::Row(id) => listed(id).then_some(id),
         LayersReveal::Current(layer) => unhighlighted.then_some(layer),
-        LayersReveal::Selected(id) if app.ui.layers_panel.locate_selected && listed(id) => Some(id),
+        LayersReveal::Selected(id)
+            if (app.ui.layers_panel.locate_selected || (crate::workspaces::design(&app.ui) && crate::panel_docking::artwork_outline_open(app)))
+                && listed(id) =>
+        {
+            Some(id)
+        }
         LayersReveal::Selected(_) => st.current_layer().filter(|_| unhighlighted),
     }?;
     let doc = st.doc.clone();

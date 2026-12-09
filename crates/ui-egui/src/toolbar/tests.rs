@@ -349,6 +349,7 @@ fn row_sizes(rects: &[egui::Rect]) -> Vec<usize> {
 #[test]
 fn the_columns_command_toggles_or_sets_the_toolbar_columns() {
     let mut app = VectorcraftApp::new(Session::new(), Default::default());
+    app.run("file.new", json!({})).unwrap();
     let ctx = reader();
     // 700 pt: too short for the single column, which scrolls instead of turning into two.
     let laid_out = |app: &mut VectorcraftApp, t0: f64| {
@@ -437,4 +438,31 @@ fn a_tool_card_shows_what_the_tool_does_and_what_its_keys_do() {
     assert!(!card::Cards::new(&app).has(&"lasso".to_string()), "no description: the tool tip");
     app.run("prefs.set", json!({"key": "showToolTips", "value": false})).unwrap();
     assert!(!card::Cards::new(&app).has(&"selection".to_string()), "tool tips off: no card");
+}
+
+#[test]
+fn output_rail_matches_design_and_opens_sheet_without_a_source_artboard_editor() {
+    let mut app = app_with(400, 600);
+    let ctx = reader();
+    app.run("window.workspace", json!({"name":"Design"})).unwrap();
+    let design = settled(&mut app, &ctx, 0., 900.);
+    let selection = tool_rect(&design, "selection");
+    app.run("window.workspace", json!({"name":crate::workspaces::OUTPUT})).unwrap();
+    let output = settled(&mut app, &ctx, 1., 900.);
+    assert_eq!(tool_rect(&output, "selection"), selection);
+    for tool in ["hand", "zoom"] {
+        let rect = tool_rect(&output, tool);
+        assert_eq!(rect.size(), selection.size());
+        assert_eq!(rect.left(), selection.left());
+    }
+    let sheet = output.iter().find(|n| n.role() == Role::Button && n.label() == Some("Sheet")).and_then(bounds).unwrap();
+    click(&mut app, &ctx, 2., sheet.center(), 900.);
+    let opened = settled(&mut app, &ctx, 3., 900.);
+    assert!(
+        opened
+            .iter()
+            .any(|n| n.value() == Some("No sheet yet. Set up the stock in Nest.") || n.label() == Some("No sheet yet. Set up the stock in Nest."))
+    );
+    assert!(!opened.iter().any(|n| n.label() == Some("Next Artboard")));
+    assert!(design.iter().any(|n| n.label() == Some("Next Artboard")));
 }

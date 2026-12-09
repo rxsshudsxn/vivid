@@ -5,7 +5,7 @@
 //! tools and resources and forwards everything to a [`Backend`]:
 //!
 //! - [`Remote`] talks to a running desktop app through its loopback JSON-lines control channel
-//!   (`vectorcraft --control 7979`): one `{"id","method","params"}` line in, one
+//!   (`vivid --control 17979`): one `{"id","method","params"}` line in, one
 //!   `{"id","ok","result"|"error"}` line out.
 //! - [`Headless`] hosts an in-process [`vectorcraft_engine::Session`] and implements the same
 //!   control-channel method names itself (rendering screenshots with `vectorcraft-render`), so agents
@@ -32,7 +32,7 @@ pub use server::{PROTOCOL_VERSION, Server};
 pub use tools::{ToolResult, call_tool, tool_definitions};
 
 /// Default control-channel address of the desktop app.
-pub const DEFAULT_ADDR: &str = "127.0.0.1:7979";
+pub const DEFAULT_ADDR: &str = "127.0.0.1:17979";
 
 #[cfg(test)]
 mod tests;

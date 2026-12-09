@@ -7,21 +7,27 @@ use serde_json::Value;
 
 use crate::{UiState, VectorcraftApp};
 
-/// What VectorCraft saves between runs.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// What Vivid saves between runs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     /// The UI state with the engine preferences (`engine_prefs`).
     pub ui: UiState,
 }
 
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self { ui: crate::workspaces::fresh_desktop_ui() }
+    }
+}
+
 impl Settings for AppSettings {
-    const APP_ID: &'static str = "vectorcraft";
-    const FOLDER_NAME: &'static str = "VectorCraft";
+    const APP_ID: &'static str = "vivid";
+    const FOLDER_NAME: &'static str = "Vivid";
     const SCHEMA_VERSION: u32 = 1;
 }
 
-/// Reads an old `ui.json` (VectorCraft's or DrawCraft's): older layouts converted, what this version
+/// Reads an old `ui.json` (Vivid's or DrawCraft's): older layouts converted, what this version
 /// cannot read of the docking data dropped and reported as a reset `docking` value.
 pub fn parse_legacy(bytes: &[u8]) -> Result<(AppSettings, Vec<SectionError>), String> {
     let mut raw: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;

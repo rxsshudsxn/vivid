@@ -40,8 +40,8 @@ pub(crate) mod view;
 
 pub use fonts::MAX_RECENT_FONTS;
 
-/// VectorCraft as the framework's services know it: the settings folder, the name and the version.
-const APP_INFO: AppInfo = AppInfo { id: "vectorcraft", name: "VectorCraft", version: env!("CARGO_PKG_VERSION") };
+/// Vivid as the framework's services know it: the settings folder, the name and the version.
+const APP_INFO: AppInfo = AppInfo { id: "vivid", name: "Vivid", version: env!("CARGO_PKG_VERSION") };
 
 /// Monotonic seconds of the app's clock, which recovery, the clipboard look and the frame rate
 /// count in.
@@ -173,6 +173,8 @@ impl VectorcraftApp {
             last_pathfinder: None,
             character_focus: None,
             run_count: 0,
+            cutter_review: None,
+            agent: Default::default(),
             channel: None,
             deferred_control: None,
             control_rotate_press: None,
@@ -270,6 +272,32 @@ impl VectorcraftApp {
     /// keyboard works as usual.
     pub fn with_automation_roots(mut self, roots: Option<Arc<AutomationRoots>>) -> Self {
         let Some(roots) = roots else { return self };
+        self.install_automation_roots(roots);
+        self
+    }
+
+    /// Start a scoped agent listener in this open window.
+    pub fn enable_agent(&mut self, rx: Receiver<ControlRequest>, roots: Arc<AutomationRoots>) {
+        if self.automation_roots.is_none() {
+            self.install_automation_roots(roots);
+        } else {
+            self.automation_roots = Some(roots);
+        }
+        self.channel = Some(ControlChannel::new(rx));
+    }
+
+    pub fn agent_roots(&self) -> Option<&AutomationRoots> {
+        self.automation_roots.as_deref()
+    }
+
+    pub fn stop_agent(&mut self, ctx: &egui::Context) {
+        self.channel = None;
+        self.deferred_control = None;
+        WindowHost::of(ctx).end_injection();
+        self.agent.clear_connection();
+    }
+
+    fn install_automation_roots(&mut self, roots: Arc<AutomationRoots>) {
         self.automation_roots = Some(roots);
         let s = &mut self.services;
         if let Some(read) = s.read.take() {
@@ -295,7 +323,6 @@ impl VectorcraftApp {
                 *service = Some(Box::new(move |p: &str| file_access::check_read(p).and_then(|()| open(p))));
             }
         }
-        self
     }
 
     /// The folders this pass may read and write: the automation roots while the pass carries
@@ -359,7 +386,10 @@ impl VectorcraftApp {
             self.host = Arc::new(self.host.with_lang(lang));
         }
         let native_ppp = self.ui_ctx.as_ref().map_or(1.0, |ctx| ctx.pixels_per_point() / ctx.zoom_factor());
-        let root = root_env(&self.session.prefs, native_ppp);
+        let mut root = root_env(&self.session.prefs, native_ppp);
+        if !crate::workspaces::vivid_active(&self.ui) && !menus::home_showing(self) {
+            root.sizes = theme::legacy_sizes();
+        }
         FrameInput::new(root).commands(menus::model::command_input(self)).host(self.host.clone())
     }
 
@@ -406,6 +436,7 @@ impl VectorcraftApp {
     /// [`Self::tick`]'s work.
     fn tick_frame(&mut self, ctx: &egui::Context) {
         self.ticked_pass = Some(ctx.cumulative_pass_nr());
+        crate::agent::activity::expire(self, craft::ui::runtime::motion::now());
         let lang = self.ui_language();
         i18n::set_current(lang);
         // The engine gives new type the Japanese defaults while the UI is in Japanese.
@@ -511,48 +542,71 @@ impl VectorcraftApp {
     /// Window › Arrange › Tile is on) and the isolation bar over it. While the current document is
     /// in a floating window, the tab strip's document draws as a pane.
     pub(crate) fn canvas_area(&mut self, ui: &mut egui::Ui) {
-        let opening = !self.opening.pending.is_empty();
+        use craft::ui::contract::{PaneEdge, Props as _, ShellPane, ShowContainer as _};
+        use craft::ui::runtime::env::{BodyMode, Env, ShellEntry};
+        use craft::ui::shell::{ShellRegion, ShellWords};
+        use craft::ui::style::SurfaceKind;
+
         let presenting = self.ui.presenting();
+        let output = self.ui.workspaces.set.current == crate::workspaces::OUTPUT;
+        let env = Env::of(ui);
+        let shell = env.get::<ShellEntry>().0;
+        let opening = !self.opening.pending.is_empty();
+        let tabs_visible = shell.as_ref().is_none_or(|s| s.tabs_visible() || (opening && s.body_mode() == BodyMode::Normal));
+        if output && !presenting && tabs_visible {
+            // The automatic pane remembers egui's initial interaction height, which can
+            // clip the document titles. Reserve the same height as the themed tabs.
+            let bar = &env.tokens.size.bar;
+            let height = if self.session.prefs.large_tabs { bar.title } else { bar.tab };
+            ShellRegion::pane(ShellPane::new("document_tabs").edge(PaneEdge::Top).extent(height))
+                .surface(SurfaceKind::Background)
+                .id_salt("document_tabs")
+                .label(env.words::<ShellWords>().document_tabs.clone())
+                .show(ui, |ui, _| chrome::doc_tabs(self, ui));
+        }
         // The tab strip and the document are two closures of one panel: they take the app in
         // turn, and a borrow that fails (a closure re-entered) skips its part.
         let app = std::cell::RefCell::new(self);
-        CanvasPanel::new()
-            .opening(opening)
-            .tabs(|ui, _cx| {
+        let panel = CanvasPanel::new();
+        let panel = if output {
+            panel
+        } else {
+            panel.opening(opening).tabs(|ui, _cx| {
                 if !presenting && let Ok(mut app) = app.try_borrow_mut() {
                     chrome::doc_tabs(&mut app, ui);
                 }
             })
-            .show(ui, |ui, _cx| {
-                let Ok(mut app) = app.try_borrow_mut() else { return };
-                let app: &mut VectorcraftApp = &mut app;
-                app.canvas.windows.area = Some(ui.available_rect_before_wrap());
-                app.canvas.windows.last_noted = std::mem::take(&mut app.canvas.windows.noted);
-                let floats = crate::doc_windows::current_floats(app);
-                // The current window's body is in its floating window, drawn after this pane: the pane's drop catcher
-                // waits for it ([`crate::doc_windows::show`]).
-                app.canvas.panes.drops = floats.then(Vec::new);
-                if !canvas::tiled_area(app, ui) {
-                    if floats {
-                        let rect = ui.available_rect_before_wrap();
-                        if let Some(w) = crate::doc_windows::tab_window(app)
-                            && canvas::pane(app, ui, w, rect)
-                        {
-                            crate::doc_windows::show_window(app, w);
-                        }
-                    } else {
-                        canvas::show(app, ui);
+        };
+        panel.show(ui, |ui, _cx| {
+            let Ok(mut app) = app.try_borrow_mut() else { return };
+            let app: &mut VectorcraftApp = &mut app;
+            app.canvas.windows.area = Some(ui.available_rect_before_wrap());
+            app.canvas.windows.last_noted = std::mem::take(&mut app.canvas.windows.noted);
+            let floats = crate::doc_windows::current_floats(app);
+            // The current window's body is in its floating window, drawn after this pane: the pane's drop catcher
+            // waits for it ([`crate::doc_windows::show`]).
+            app.canvas.panes.drops = floats.then(Vec::new);
+            if !canvas::tiled_area(app, ui) {
+                if floats {
+                    let rect = ui.available_rect_before_wrap();
+                    if let Some(w) = crate::doc_windows::tab_window(app)
+                        && canvas::pane(app, ui, w, rect)
+                    {
+                        crate::doc_windows::show_window(app, w);
                     }
+                } else {
+                    canvas::show(app, ui);
                 }
-                // Over the canvas inside the rulers, so the rulers and scroll bars stay uncovered.
-                if !presenting
-                    && !floats
-                    && !menus::home_showing(app)
-                    && let Some(view) = app.canvas_view()
-                {
-                    chrome::isolation_bar(app, ui, view.rect);
-                }
-            });
+            }
+            // Over the canvas inside the rulers, so the rulers and scroll bars stay uncovered.
+            if !presenting
+                && !floats
+                && !menus::home_showing(app)
+                && let Some(view) = app.canvas_view()
+            {
+                chrome::isolation_bar(app, ui, view.rect);
+            }
+        });
     }
 
     /// Lay out the whole window, once per pass. The guard confines a pass that carries injected
@@ -564,8 +618,11 @@ impl VectorcraftApp {
         if let Err(msg) = file_access::confine(confined.as_ref(), || {
             vectorcraft_engine::guard::catch_panic(|| {
                 self.handle_input(&ctx);
+                let setup_open = self.agent.setup_open();
                 self.ui_frame(ui);
-                self.window_keys(&ctx);
+                if !setup_open && !self.agent.setup_open() {
+                    self.window_keys(&ctx);
+                }
             })
         }) {
             self.session.set_replaying(false);
@@ -578,6 +635,7 @@ impl VectorcraftApp {
     /// [`Self::ui`]'s work, inside its guard: the window's shell with its bars and the panels and
     /// canvas, then the windows, dialogs and messages over them.
     fn ui_frame(&mut self, ui: &mut egui::Ui) {
+        crate::theme::install(ui, &self.session.prefs);
         let ctx = ui.ctx().clone();
         // A copy made by injected input is not the user's: the clipboard keeps it inside the app.
         self.clipboard.set_synthetic(WindowHost::of(&ctx).injected_pass());
@@ -587,27 +645,35 @@ impl VectorcraftApp {
         let step_held = crate::panels::actions::playback_held(self);
         let t0 = monotonic_ms();
         panels::library_panel::tidy(self);
+        if self.ui.home.is_some_and(|key| key != menus::home_key(self)) {
+            self.ui.home = None;
+        }
+        let home = menus::home_showing(self);
         let given = self.ui.screen_mode();
         let mut control_bar_place = chrome::control_bar_place(&self.ui);
         // PLAN: assumed `chrome::window_title(&VectorcraftApp) -> String` (shell-01 A1 names the call, no row gives its signature; shell-w9).
         let window_title = chrome::window_title(self);
         let shown = AppShell::new(WindowKey::main())
             .title_bar_if(true, chrome::app_bar)
-            .options_bar(self.ui.control_bar, |ui, _cx, app: &mut VectorcraftApp| {
+            .options_bar(!home && self.ui.control_bar, |ui, _cx, app: &mut VectorcraftApp| {
                 chrome::control_bar(app, ui);
             })
             .options_place(Bind::bound(&mut control_bar_place))
-            .status(self.ui.status_bar, |ui, _cx, app: &mut VectorcraftApp| {
+            .status(!home && self.ui.status_bar, |ui, _cx, app: &mut VectorcraftApp| {
                 chrome::status_bar(app, ui);
             })
-            .bottom(Slot::new(chrome::HINT_SLOT).visible(self.ui.help_bar), |ui, _cx, app: &mut VectorcraftApp| {
+            .bottom(Slot::new(chrome::HINT_SLOT).visible(!home && self.ui.help_bar), |ui, _cx, app: &mut VectorcraftApp| {
                 chrome::hint_bar(app, ui);
             })
             .window_title(window_title)
             .screen_mode(Bind::given(given))
             .allow_reveal(!self.ui.presenting())
             .body(|ui, cx, app: &mut VectorcraftApp| {
-                panel_docking::show(app, ui, cx.shell().is_some_and(|shell| shell.panels_hidden()));
+                if menus::home_showing(app) {
+                    canvas::show(app, ui);
+                } else {
+                    panel_docking::show(app, ui, cx.shell().is_some_and(|shell| shell.panels_hidden()));
+                }
                 crate::place::window_files(app, ui);
             })
             .show(ui, self);
@@ -622,6 +688,8 @@ impl VectorcraftApp {
         panel_docking::close_overlays_for_modal(self, &ctx);
         dialogs::host::pump(self, &ctx);
         prefs_dialog::show(self, ui);
+        crate::agent::show(self, &ctx);
+        crate::output::cutter::show(self, &ctx);
         crate::shortcut_editor::show(self, ui);
         credits::open_taken_link(self);
         palette::show(self, ui);
@@ -662,6 +730,11 @@ pub(crate) fn root_env(prefs: &vectorcraft_engine::Prefs, native_ppp: f32) -> Ro
     // A hand-edited preferences file must not scale the interface to nothing.
     let scaling = if prefs.ui_scaling.is_finite() && prefs.ui_scaling > 0.0 { prefs.ui_scaling as f32 } else { 1.0 };
     let mut root = RootEnv::new().theme(theme).mode(mode).accent(accent).scale(Scale::new(scaling)).tooltips(prefs.show_tool_tips);
+    if root.theme_id().as_str() == "vivid.studio"
+        && let Some(def) = theme::vivid_theme()
+    {
+        root = root.library_theme(def);
+    }
     root.sizes = theme::app_sizes();
     root.values.set(view::zoom_scheme(prefs, native_ppp));
     root.values.set(if prefs.scrub_numeric_fields { ScrubDrags::LabelOnly } else { ScrubDrags::Off });

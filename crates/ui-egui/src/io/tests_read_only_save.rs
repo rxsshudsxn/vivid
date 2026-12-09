@@ -344,7 +344,7 @@ fn readonly_typed_save_checks_sidecars_before_writing_and_after_retry() {
         assert_eq!(state(&app), before);
         let requests = picker.requests();
         assert_eq!(requests.len(), 1, "expected one fallback panel");
-        assert_eq!(requests[0].file_name.as_deref(), Some("Poster.vectorcraft"));
+        assert_eq!(requests[0].file_name.as_deref(), Some("Poster.vi"));
 
         picker.answer_saved("/elsewhere/Poster.vectorcraft", None);
         poll(&mut app);

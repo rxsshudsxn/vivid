@@ -244,6 +244,7 @@ pub struct Session {
     /// its first edit). Each document opened or created meanwhile opens an undo group of its own
     /// ([`Session::add_document`]). `None` otherwise.
     pub(crate) explicit_undo_group: Option<Option<String>>,
+    explicit_group_generation: u64,
     /// While `command.batch` runs: the documents its steps closed or replaced (Revert), which an
     /// error brings back; `None` otherwise.
     pub(crate) batch_stash: Option<Vec<DocState>>,

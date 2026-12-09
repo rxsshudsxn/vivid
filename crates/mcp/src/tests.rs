@@ -208,7 +208,7 @@ fn serve_loop_writes_one_line_per_request() {
     let lines: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0]["result"]["protocolVersion"], PROTOCOL_VERSION);
-    assert_eq!(lines[0]["result"]["serverInfo"]["name"], "vectorcraft");
+    assert_eq!(lines[0]["result"]["serverInfo"]["name"], "vivid-mcp");
     assert!(lines[0]["result"]["capabilities"]["tools"].is_object());
     assert!(lines[0]["result"]["capabilities"]["resources"].is_object());
     assert!(lines[1]["result"]["tools"].as_array().unwrap().len() >= 19);
@@ -266,6 +266,7 @@ fn tool_schemas_are_valid() {
         "redo",
         "command_list",
         "command_run",
+        "review_path_move",
         "command_batch",
         "doc_inspect",
         "render_preview",
@@ -282,7 +283,7 @@ fn tool_schemas_are_valid() {
     ] {
         assert!(names.contains(want), "missing tool {want}");
     }
-    assert_eq!(tools.len(), 33, "parity docs and #6460 expect 33 MCP tools");
+    assert_eq!(tools.len(), 34, "the upstream catalogue plus Vivid’s live path review");
 }
 
 /// Headless `command_list` must expose engine commands that a stale release CLI used to omit (#6460).

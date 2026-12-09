@@ -1,0 +1,150 @@
+AXApplication Vivid
+AXWindow Studio sheet.vivid — Vivid (Safe Mode)
+AXGroup
+AXGroup Window
+AXGroup
+AXGroup
+AXGroup Title Bar
+AXImage Vivid
+AXCheckBox Home
+AXCheckBox Artwork outline
+AXRadioGroup Workspace
+AXRadioButton Design
+AXRadioButton Output
+AXButton Search commands
+AXButton Safe Mode
+AXButton Connect Agent
+AXGroup Status
+AXGroup Status Bar
+AXGroup
+AXIncrementor Zoom
+AXGroup
+AXPopUpButton Rotation
+AXButton First Artboard
+AXButton Previous Artboard
+AXGroup
+AXPopUpButton Artboard
+AXButton Next Artboard
+AXButton Last Artboard
+AXStaticText Selection
+AXButton Show
+AXGroup
+AXGroup
+AXGroup Help Bar
+AXStaticText Click the object to select  |  Shift+Click to select multiple objects  |  Alt+Drag the object to duplicate
+AXGroup Document
+AXGroup Dock
+AXGroup Panels
+AXUnknown
+AXGroup Document Tabs
+AXTabGroup Documents
+AXRadioButton Studio sheet.vivid @ 136.11 % (RGB/Preview)
+AXButton Close Studio sheet.vivid @ 136.11 % (RGB/Preview)
+AXUnknown
+AXGroup Document
+AXImage Document
+AXGroup Artboards
+AXGroup Ruler guides
+AXGroup
+AXGroup Scroll
+AXScrollBar Horizontal scroll bar
+AXScrollBar Vertical scroll bar
+AXImage Artwork
+AXGroup Panels
+AXSplitter Resize panels
+AXButton Show in two columns
+AXButton Move panel column
+AXToolbar Tools
+AXCheckBox Selection Tool
+AXCheckBox Direct Selection Tool
+AXButton Direct Selection Tool
+AXCheckBox Pen Tool
+AXButton Pen Tool
+AXCheckBox Rectangle Tool
+AXButton Rectangle Tool
+AXCheckBox Type Tool
+AXCheckBox Hand Tool
+AXButton More tools
+AXGroup Fill and Stroke
+AXRadioButton Fill and Stroke
+AXRadioButton Fill and Stroke
+AXButton Default Fill and Stroke
+AXButton Swap Fill and Stroke
+AXColorWell Color (, or Shift+,)
+AXColorWell Gradient (. or Shift+.)
+AXColorWell None (/)
+AXCheckBox Draw Normal (Shift+D)
+AXButton Change Screen Mode (F)
+AXButton Tools
+AXGroup Panels
+AXSplitter Resize panels
+AXButton Collapse column to icons
+AXButton Move panel column
+AXGroup Properties
+AXButton Move tab group
+AXButton Panel Menu
+AXTabGroup Panels
+AXRadioButton Properties
+AXRadioButton Layers
+AXRadioButton Libraries
+AXGroup Document
+Heading Document
+AXGroup Artboard
+Heading Artboard
+AXStaticText Artboard 1
+AXStaticText 180 × 108 pt
+AXGroup
+AXStaticText Units
+AXPopUpButton Units
+AXGroup Preset:
+AXStaticText Preset:
+AXButton Custom
+AXCheckBox Portrait
+AXCheckBox Landscape
+AXGroup Fill:
+AXStaticText Fill:
+AXColorWell Fill swatch
+AXPopUpButton Fill
+AXButton Edit Artboards
+AXGroup Panels
+AXButton Color
+AXButton Color Guide
+AXButton Swatches
+AXButton Brushes
+AXButton Symbols
+AXButton Pattern Options
+AXButton Stroke
+AXButton Gradient
+AXButton Transparency
+AXButton Appearance
+AXButton Graphic Styles
+AXButton Artboards
+AXButton Transform
+AXButton Align
+AXButton Pathfinder
+AXButton Character
+AXButton Paragraph
+AXButton Glyphs
+AXButton History
+AXButton Actions
+AXButton Info
+AXButton Navigator
+AXButton Variables
+AXButton Move tab group
+AXButton Move tab group
+AXButton Move tab group
+AXButton Move tab group
+AXButton Move tab group
+AXButton Move tab group
+AXButton Move tab group
+AXButton Move tab group
+AXButton Move tab group
+AXSplitter Resize panels
+AXButton Expand column
+AXButton Move panel column
+AXGroup
+AXButton
+AXButton
+AXGroup
+AXGroup
+AXButton

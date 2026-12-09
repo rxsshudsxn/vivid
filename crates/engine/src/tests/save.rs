@@ -79,7 +79,7 @@ fn a_confined_save_leaves_out_paths_outside_the_read_root() {
     assert_eq!(run(&mut s, &write_only, "document.save", json!({"path": own}))["path"], json!(own));
     // A save without a path known suggests the document's folder.
     let r = run(&mut s, &write_only, "file.saveCopy", json!({}));
-    assert!(r.get("folder").is_none() && r["name"] == "doc copy.vectorcraft" && r.get("dataBase64").is_some(), "{r}");
+    assert!(r.get("folder").is_none() && r["name"] == "doc copy.vi" && r.get("dataBase64").is_some(), "{r}");
     assert_eq!(run(&mut s, &both, "file.saveCopy", json!({}))["folder"], json!(hidden));
     let _ = std::fs::remove_dir_all(d);
 }
@@ -150,12 +150,12 @@ fn an_svg_path_writes_svg_and_save_writes_it_back() {
     s.execute("document.save", &json!({})).unwrap();
     assert!(std::fs::read_to_string(&svg).unwrap().starts_with("<?xml"));
     assert!(!s.doc().unwrap().is_dirty());
-    // A reopened SVG keeps its path and saves as SVG again.
+    // A reopened SVG retains its source location. Choosing that path explicitly writes SVG again.
     let mut s = Session::new();
     s.execute("document.open", &json!({"path": svg})).unwrap();
     assert_eq!((s.doc().unwrap().path.as_deref(), s.doc().unwrap().format), (Some(svg.as_str()), "svg"));
     rect(&mut s);
-    assert_eq!(s.execute("document.save", &json!({})).unwrap()["format"], "svg");
+    assert_eq!(s.execute("document.save", &json!({"path": svg})).unwrap()["format"], "svg");
     assert!(std::fs::read_to_string(&svg).unwrap().starts_with("<?xml"));
     let _ = std::fs::remove_dir_all(d);
 }
@@ -232,7 +232,7 @@ fn save_a_copy_keeps_the_path_title_and_modified_state() {
     s.execute("document.save", &json!({"path": native})).unwrap();
     rect(&mut s);
     let r = s.execute("file.saveCopy", &json!({})).unwrap();
-    assert_eq!((r["name"].as_str(), r["folder"].as_str()), (Some("poster copy.vectorcraft"), Some(d.to_string_lossy().as_ref())));
+    assert_eq!((r["name"].as_str(), r["folder"].as_str()), (Some("poster copy.vi"), Some(d.to_string_lossy().as_ref())));
     let copy = path(&d, "poster copy.svg");
     s.execute("file.saveCopy", &json!({"path": copy})).unwrap();
     assert!(std::fs::read_to_string(&copy).unwrap().starts_with("<?xml"));
@@ -304,7 +304,7 @@ fn templates_suggest_a_name_in_the_templates_folder_and_open_untitled() {
     // With no preference the folder is under the user's home (where there is one).
     s.prefs.templates_folder.clear();
     if let Some(f) = crate::cmd::fileio::templates_folder(&s.prefs) {
-        assert!(f.ends_with("VectorCraft Templates"), "{f}");
+        assert!(f.ends_with("Vivid Templates"), "{f}");
     }
     let _ = std::fs::remove_dir_all(d);
 }
@@ -330,9 +330,9 @@ fn older_native_files_open_converted_and_save_under_a_new_name() {
     let mut s = Session::new();
     s.execute("document.open", &json!({"path": legacy})).unwrap();
     assert_eq!(s.doc().unwrap().title(), "logo [Converted]");
-    // Save doesn't overwrite the old file: it asks for a .vectorcraft name.
+    // Save doesn't overwrite the old file: it asks for a .vi name.
     let r = s.execute("document.save", &json!({})).unwrap();
-    assert_eq!((r["name"].as_str(), r.get("path")), (Some("logo.vectorcraft"), None));
+    assert_eq!((r["name"].as_str(), r.get("path")), (Some("logo.vi"), None));
     assert_eq!(std::fs::read(&legacy).unwrap(), old_file(true));
     let r = s.execute("document.open", &json!({"path": v1})).unwrap();
     assert_eq!(r["title"], "badge [Converted]");
@@ -346,7 +346,9 @@ fn older_native_files_open_converted_and_save_under_a_new_name() {
     s.prefs.append_converted = false;
     s.execute("document.open", &json!({"path": legacy})).unwrap();
     assert_eq!(s.doc().unwrap().title(), "logo.drawcraft");
-    assert_eq!(s.execute("document.save", &json!({})).unwrap()["path"].as_str(), Some(legacy.as_str()));
+    assert!(s.execute("document.save", &json!({})).unwrap().get("path").is_none());
+    assert_eq!(std::fs::read(&legacy).unwrap(), old_file(true));
+    assert_eq!(s.execute("document.save", &json!({"path": legacy})).unwrap()["path"].as_str(), Some(legacy.as_str()));
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -409,7 +411,7 @@ fn save_plans_suggest_names_and_folders() {
     s.execute("file.info", &json!({"title": "Map"})).unwrap();
     let plan = |s: &Session, mode, p: Value| save_plan(s, mode, &p).unwrap();
     let p = plan(&s, SaveMode::Save, json!({}));
-    assert_eq!((p.path, p.name.as_str(), p.format.id, p.folder), (None, "Map.vectorcraft", "vectorcraft", None));
+    assert_eq!((p.path, p.name.as_str(), p.format.id, p.folder), (None, "Map.vi", "vectorcraft", None));
     assert_eq!(plan(&s, SaveMode::Copy, json!({"format": "pdf"})).name, "Map copy.pdf");
     assert_eq!(plan(&s, SaveMode::Template, json!({"format": "svg"})).format.id, "template", "a template is native or .ait");
     // A native template by default; .ait when the format, else the path, names it.
@@ -544,7 +546,10 @@ fn opened_eps_saves_to_its_own_file_around_its_art_or_on_its_page() {
     // Without Use Artboards the bounding box fits the art, as Export draws it; the editing data
     // keeps the page.
     let quiet = json!({"previewFormat": "none", "thumbnails": false});
-    let r = s.execute("document.save", &json!({"options": quiet})).unwrap();
+    let suggested = s.execute("document.save", &json!({})).unwrap();
+    assert!(suggested.get("path").is_none());
+    assert_eq!(std::fs::read(&eps_path).unwrap(), source);
+    let r = s.execute("document.save", &json!({"path": eps_path, "options": quiet})).unwrap();
     assert_eq!((r["path"].as_str(), r["format"].as_str()), (Some(eps_path.as_str()), Some("eps")));
     let bytes = std::fs::read(&eps_path).unwrap();
     assert!(bytes.starts_with(b"%!PS-Adobe-3.0 EPSF-3.0"));
@@ -561,7 +566,7 @@ fn opened_eps_saves_to_its_own_file_around_its_art_or_on_its_page() {
     assert_eq!(s.doc().unwrap().doc.artboards[0].rect, board);
     // Use Artboards keeps the opened file's page.
     rect(&mut s);
-    s.execute("document.save", &json!({"options": {"useArtboards": true, "previewFormat": "none", "thumbnails": false}})).unwrap();
+    s.execute("document.save", &json!({"path": eps_path, "options": {"useArtboards": true, "previewFormat": "none", "thumbnails": false}})).unwrap();
     assert_eq!(s.doc().unwrap().path.as_deref(), Some(eps_path.as_str()));
     assert_eq!(bounding_box(&std::fs::read(&eps_path).unwrap()), [0, 0, 200, 100]);
     // Save remembers it.
@@ -722,9 +727,10 @@ fn partially_read_eps_requires_confirmation_before_save_back() {
     let opened = s.execute("document.open", &json!({"path": eps_path})).unwrap();
     assert!(opened["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().starts_with("the file was read up to an error")), "{opened}");
     rect(&mut s);
-    assert!(s.execute("document.save", &json!({})).unwrap_err().to_string().contains("acknowledgeLoss"));
+    assert!(s.execute("document.save", &json!({})).unwrap().get("path").is_none());
+    assert!(s.execute("document.save", &json!({"path": eps_path})).unwrap_err().to_string().contains("acknowledgeLoss"));
     assert_eq!(std::fs::read(&eps_path).unwrap(), original);
-    s.execute("document.save", &json!({"acknowledgeLoss": true})).unwrap();
+    s.execute("document.save", &json!({"path": eps_path, "acknowledgeLoss": true})).unwrap();
     assert!(vectorcraft_eps::native(&std::fs::read(&eps_path).unwrap()).is_some());
     std::fs::remove_dir_all(d).unwrap();
 }
@@ -744,7 +750,8 @@ fn eps_with_damaged_editing_data_requires_confirmation_before_save_back() {
     assert_eq!(opened["restored"], false);
     assert!(opened["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().contains("editing data can't be read")), "{opened}");
     rect(&mut s);
-    assert!(s.execute("document.save", &json!({})).unwrap_err().to_string().contains("acknowledgeLoss"));
+    assert!(s.execute("document.save", &json!({})).unwrap().get("path").is_none());
+    assert!(s.execute("document.save", &json!({"path": eps_path})).unwrap_err().to_string().contains("acknowledgeLoss"));
     assert_eq!(std::fs::read(&eps_path).unwrap(), bytes);
     std::fs::remove_dir_all(d).unwrap();
 }

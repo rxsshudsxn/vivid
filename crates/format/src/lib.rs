@@ -31,7 +31,7 @@
 //! newer than they support.
 //!
 //! The document has a version of its own (`document.version`, [`vectorcraft_doc::FORMAT_VERSION`]),
-//! which readers do not check. A version 2 document's Twist effects turn clockwise for a positive
+//! which Vivid checks before applying migrations. A version 2 document's Twist effects turn clockwise for a positive
 //! angle. A version 1 document's Twist angles are negated when it opens, unless the file is of
 //! [`VERSION`] and its `generator` is VectorCraft 0.21.0 or later, which turned them clockwise
 //! already; [`save_with`] writes a version 1 document with them negated back for an older file
@@ -83,9 +83,15 @@ pub const MAX_BLOBS: u64 = if cfg!(target_arch = "wasm32") { 1 << 30 } else { 4 
 /// (hand-made or damaged files) may unpack to: it is unpacked whole.
 const MAX_UNPACKED: u64 = 512 << 20;
 
+/// Preferred file extension. The interoperable on-disk format signature stays versioned separately.
+pub const VIVID_EXTENSION: &str = "vi";
+/// The original Vivid suffix is still writable when saving a previously opened project.
+pub const ORIGINAL_VIVID_EXTENSION: &str = "vivid";
+pub const NATIVE_EXTENSIONS: &[&str] = &[VIVID_EXTENSION, ORIGINAL_VIVID_EXTENSION, EXTENSION, LEGACY_EXTENSION];
+
 /// Is `ext` (without the dot, any case) a native document extension?
 pub fn is_native_ext(ext: &str) -> bool {
-    ext.eq_ignore_ascii_case(EXTENSION) || ext.eq_ignore_ascii_case(LEGACY_EXTENSION)
+    NATIVE_EXTENSIONS.iter().any(|suffix| ext.eq_ignore_ascii_case(suffix))
 }
 
 /// Does the file name or path end in a native document extension?
@@ -564,6 +570,13 @@ fn load_unpacked(file: unpack::Unpacked<'_>, max_nodes: usize, max_values: usize
         }
         Err(e) => return Err(read_error(e)),
     };
+    if f.document.version > vectorcraft_doc::FORMAT_VERSION {
+        return Err(FormatError::NotVectorcraft(format!(
+            "document schema {} is newer than Vivid supports ({})",
+            f.document.version,
+            vectorcraft_doc::FORMAT_VERSION
+        )));
+    }
     let info = FileInfo { version: f.version, legacy: f.format == LEGACY_EXTENSION, pdf_compatible };
     // A version 1 document saved before VectorCraft 0.21.0, or for an app before it (an older file
     // version): its Twist angles turned the other way. The app that wrote it is read from the JSON
@@ -1192,6 +1205,14 @@ mod tests {
             }
             assert_eq!(radius(&old), px, "{ppi} ppi: saving leaves the open document as it is");
         }
+    }
+
+    #[test]
+    fn future_document_schema_in_a_supported_envelope_is_refused() {
+        let mut file: serde_json::Value = serde_json::from_slice(&save(&Document::new(10.0, 10.0), false)).unwrap();
+        file["document"]["version"] = (vectorcraft_doc::FORMAT_VERSION + 1).into();
+        let bytes = serde_json::to_vec(&file).unwrap();
+        assert!(load(&bytes).is_err_and(|e| e.to_string().contains("document schema")));
     }
 
     #[test]

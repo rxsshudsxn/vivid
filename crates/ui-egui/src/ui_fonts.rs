@@ -11,6 +11,16 @@ use craft::ui::fonts::{Family, I18nScripts, SEMIBOLD, UiFonts};
 pub fn ui_fonts() -> UiFonts<'static> {
     let fonts =
         UiFonts::new(&I18nScripts).craft_faces(vectorcraft_text::CRAFT_FONTS).family(Family::monospace()).family(Family::named(SEMIBOLD).weight(600));
+    #[cfg(all(target_os = "macos", feature = "interface-fonts"))]
+    let fonts = studio_faces(fonts);
+    // The shared subset omits macOS keyboard symbols. Dialogs must render on the
+    // first frame, before an on-demand system face has been discovered.
+    #[cfg(all(target_os = "macos", feature = "interface-fonts"))]
+    let fonts = fonts.app_face(
+        "Vivid Inter",
+        egui::FontData::from_static(include_bytes!("../../../assets/fonts/Inter-Regular.ttf")),
+        &[craft::ui::fonts::FontRef::proportional()],
+    );
     #[cfg(not(target_arch = "wasm32"))]
     {
         fonts.on_demand(Arc::new(craft::ui::fonts::SystemCandidates))
@@ -20,6 +30,31 @@ pub fn ui_fonts() -> UiFonts<'static> {
         // The fetcher (`BrowserFetcher`) lives in the web app and is added by the web shell's install.
         fonts.on_demand(Arc::new(craft::ui::fonts::NoCandidates)).served_faces(vectorcraft_text::SERVED_FONTS)
     }
+}
+
+/// Use the Mac's own grotesk faces. Resolve names because collection order can vary by OS release.
+#[cfg(all(target_os = "macos", feature = "interface-fonts"))]
+fn studio_faces(mut fonts: UiFonts<'static>) -> UiFonts<'static> {
+    use craft::ui::fonts::FontRef;
+    use skrifa::{MetadataProvider, raw::FileRef, string::StringId};
+    use std::sync::LazyLock;
+
+    static COLLECTION: LazyLock<Option<Vec<u8>>> = LazyLock::new(|| std::fs::read("/System/Library/Fonts/HelveticaNeue.ttc").ok());
+    let Some(bytes) = COLLECTION.as_deref() else { return fonts };
+    let Ok(FileRef::Collection(collection)) = FileRef::new(bytes) else { return fonts };
+    for (index, face) in (0..collection.len()).filter_map(|i| Some((i, collection.get(i).ok()?))) {
+        let Some(name) = face.localized_strings(StringId::POSTSCRIPT_NAME).english_or_first() else { continue };
+        let name = name.to_string();
+        let family = match name.as_str() {
+            "HelveticaNeue" => FontRef::proportional(),
+            "HelveticaNeue-Bold" => FontRef::named(SEMIBOLD),
+            _ => continue,
+        };
+        let mut data = egui::FontData::from_static(bytes);
+        data.index = index;
+        fonts = fonts.app_face(&name, data, &[family]);
+    }
+    fonts
 }
 
 #[cfg(test)]

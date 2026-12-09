@@ -107,6 +107,10 @@ fn dispatch(b: &mut dyn Backend, name: &str, a: &Args) -> Result<ToolResult, Str
             }
             j(filter_commands(all, &filters))
         }
+        "review_path_move" => {
+            need_ui(b, name)?;
+            j(b.call("agent.movePath", Value::Object(a.clone()))?)
+        }
         "command_batch" => command_batch(b, a),
         "render_preview" => render_preview(b, a),
         "ui_screenshot" => {
@@ -326,11 +330,16 @@ pub fn call_tool(b: &mut dyn Backend, name: &str, args: &Value) -> ToolResult {
         Value::Null => &empty,
         _ => return ToolResult::error("tool arguments must be a JSON object"),
     };
-    match vectorcraft_engine::guard::catch_panic(|| dispatch(b, name, a)) {
+    if let Err(e) = b.begin_tool(name, args) {
+        return ToolResult::error(e);
+    }
+    let result = match vectorcraft_engine::guard::catch_panic(|| dispatch(b, name, a)) {
         Ok(Ok(r)) => r,
         Ok(Err(e)) => ToolResult::error(format!("{name}: {e}")),
         Err(e) => ToolResult::error(format!("internal error in `{name}`: {e} (please report this bug)")),
-    }
+    };
+    b.finish_tool(result.is_error);
+    result
 }
 
 /// Most steps one `command_batch` may hold, and most bytes its kept step results may total.
@@ -366,7 +375,7 @@ fn command_batch(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
     };
     if atomic {
         let label = a.get("label").cloned().unwrap_or(Value::Null);
-        b.call("engine.execute", json!({"command":"edit.undoGroup.begin","params":{"label":label}}))?;
+        b.batch_group("edit.undoGroup.begin", json!({"label":label}))?;
     } else if a.get("label").is_some() {
         return Err("`label` names the undo step of an atomic batch: give atomic:true too".into());
     }
@@ -378,7 +387,20 @@ fn command_batch(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
     let mut kept_bytes = 0usize;
     // The objects the drawing steps made (#2113).
     let mut created: Vec<Value> = vec![];
-    for step in steps {
+    let mut interruption = None;
+    for (index, step) in steps.iter().enumerate() {
+        vectorcraft_engine::cancel::progress(index as u64, steps.len() as u64, "Batch steps processed");
+        match b.batch_checkpoint(index, steps.len()) {
+            Ok(true) if !vectorcraft_engine::cancel::is_cancelled() => (),
+            Ok(_) => {
+                interruption = Some("Batch stopped before the next step".to_owned());
+                break;
+            }
+            Err(e) => {
+                interruption = Some(e);
+                break;
+            }
+        }
         let result = vectorcraft_engine::guard::catch_panic(|| {
             let args = step.as_object().ok_or("each step must be an object")?;
             if args.keys().any(|k| k != "id" && k != "params") {
@@ -435,10 +457,18 @@ fn command_batch(b: &mut dyn Backend, a: &Args) -> Result<ToolResult, String> {
     }
     // The steps that ran stay, as one undo step.
     if atomic {
-        b.call("engine.execute", json!({"command":"edit.undoGroup.end","params":{}}))?;
+        vectorcraft_engine::cancel::scope(&Default::default(), None, || b.batch_group("edit.undoGroup.end", json!({})))?;
     }
-    let mut r = ToolResult::json(&json!({"completed":completed,"failed":failed,"results":results,"created":created}));
-    r.is_error = failed > 0;
+    if interruption.is_none() {
+        vectorcraft_engine::cancel::progress(results.len() as u64, steps.len() as u64, "Batch steps processed");
+        b.batch_checkpoint(results.len(), steps.len())?;
+    }
+    let mut summary = json!({"completed":completed,"failed":failed,"results":results,"created":created});
+    if let Some(reason) = &interruption {
+        summary["interruption"] = Value::String(reason.clone());
+    }
+    let mut r = ToolResult::json(&summary);
+    r.is_error = failed > 0 || interruption.is_some();
     Ok(r)
 }
 

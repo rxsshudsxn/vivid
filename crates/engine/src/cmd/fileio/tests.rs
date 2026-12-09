@@ -62,6 +62,47 @@ fn a_hidden_path_shows_as_its_file_name_on_every_platform() {
 }
 
 #[test]
+fn saving_an_import_keeps_the_source_for_links_until_a_native_destination_is_chosen() {
+    let mut s = session(100.0, 100.0, 1);
+    let native = b64(&s.execute("document.serialize", &json!({})).unwrap());
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="4"/></svg>"#;
+    for (name, bytes) in [("panel.vectorcraft", native.as_slice()), ("panel.svg", svg.as_slice())] {
+        let source = format!("/art/{name}");
+        open_bytes(&mut s, name, bytes, Some(source.clone())).unwrap();
+        assert_eq!(s.doc().unwrap().path.as_deref(), Some(source.as_str()));
+        let suggested = save_plan(&s, SaveMode::Save, &json!({})).unwrap();
+        assert_eq!(suggested.name, "panel.vi");
+        assert!(suggested.path.is_none());
+        let destination = "/art/working.vi";
+        let confirmed = save_plan(&s, SaveMode::SaveAs, &json!({"path": destination})).unwrap();
+        save_with(&mut s, confirmed, |path, data| {
+            assert_eq!(path, destination);
+            assert!(vectorcraft_format::load_file(data).is_ok());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(save_plan(&s, SaveMode::Save, &json!({})).unwrap().path.as_deref(), Some(destination));
+    }
+}
+
+#[test]
+fn both_vivid_suffixes_save_in_place_and_new_copies_prefer_vi() {
+    let mut s = session(100., 100., 1);
+    let native = b64(&s.execute("document.serialize", &json!({})).unwrap());
+    for name in ["Kit.vi", "Kit.VIVID"] {
+        let path = format!("/art/{name}");
+        open_bytes(&mut s, name, &native, Some(path.clone())).unwrap();
+        assert_eq!(save_plan(&s, SaveMode::Save, &Value::Null).unwrap().path, Some(path));
+        let save_as = save_plan(&s, SaveMode::SaveAs, &Value::Null).unwrap();
+        assert!(save_as.path.is_none());
+        assert_eq!(save_as.name, "Kit.vi");
+    }
+    let open_count = s.documents().len();
+    assert!(open_bytes(&mut s, "Foreign.vi", b"RSRC\0\0synthetic unrelated binary", None).is_err());
+    assert_eq!(s.documents().len(), open_count);
+}
+
+#[test]
 fn opens_every_readable_format() {
     let mut s = session(200.0, 100.0, 1);
     s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 50, "height": 40})).unwrap();
@@ -513,7 +554,7 @@ fn export_extensions_name_every_writable_format() {
     assert_eq!(
         exts,
         [
-            "vectorcraft",
+            "vi",
             "svg",
             "svgz",
             "pdf",
@@ -721,7 +762,7 @@ fn export_for_screens_one_page_per_pdf_unique_names() {
     assert_eq!(image::load_from_memory(&b64(&r["files"][0])).unwrap().width(), 50);
     // A native row: each artboard as a document of its own to edit.
     let r = s.execute("document.exportForScreens", &json!({"range": "1", "formats": [{"format": "vectorcraft"}]})).unwrap();
-    assert!(r["files"][0]["name"].as_str().unwrap().ends_with(".vectorcraft"), "{r}");
+    assert!(r["files"][0]["name"].as_str().unwrap().ends_with(".vi"), "{r}");
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1619,4 +1660,19 @@ fn export_for_screens_jpgs_open_in_every_colour_model() {
             }
         }
     }
+}
+
+#[test]
+fn an_import_keeps_its_source_for_links_and_asks_for_a_native_destination() {
+    let mut s = Session::new();
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="32"><path d="M0 0L40 20L0 32Z"/></svg>"#;
+    open_bytes(&mut s, "Panel.svg", svg, Some("/art/Panel.svg".into())).unwrap();
+    assert_eq!(s.doc().unwrap().links_from.as_deref(), Some("/art/Panel.svg"));
+    let first = save_plan(&s, SaveMode::Save, &Value::Null).unwrap();
+    assert!(first.path.is_none());
+    assert_eq!(first.name, "Panel.vi");
+    let picked = save_plan(&s, SaveMode::SaveAs, &json!({"path":"/work/Panel.vi"})).unwrap();
+    save_with(&mut s, picked, |_, _| Ok(())).unwrap();
+    let next = save_plan(&s, SaveMode::Save, &Value::Null).unwrap();
+    assert_eq!(next.path.as_deref(), Some("/work/Panel.vi"));
 }

@@ -250,7 +250,7 @@ fn language_command_sets_the_preference() {
     // bar has no Language menu).
     crate::menus::model::refresh(&mut app, &crate::testing::ui_context());
     let layout = craft::menu::mac_layout(&app.menus.bar, &crate::menus::native::options());
-    let app_menu = layout.bar.menus.into_iter().find(|m| m.title == "VectorCraft").expect("App menu");
+    let app_menu = layout.bar.menus.into_iter().find(|m| m.title == "Vivid").expect("App menu");
     fn items(nodes: &[crate::menus::Node], out: &mut Vec<String>) {
         for n in nodes {
             match n {
@@ -714,11 +714,10 @@ fn message_dump_lists_the_reported_messages() {
 const KEEPS_MENU_NAMES: [&str; 20] =
     ["cs", "de", "el", "es", "fr", "hi", "hu", "it", "ja", "ka", "ko", "pl", "pt-br", "ru", "sv", "uk", "vi", "fi", "tr", "ca"];
 
-/// Menu labels the menu-complete catalogs (Czech, German, Spanish, Italian, Japanese, Brazilian Portuguese) show as they are: the product name, a format name, the built-in workspace
+/// Menu labels the menu-complete catalogs (Czech, German, Spanish, Italian, Japanese, Brazilian Portuguese) show as they are: a format name, the built-in workspace
 /// names and the perspective grid presets (names, shown untranslated wherever else they appear).
 /// Each language's own name in the Language menu is left alone too.
 const MENU_KEEP_AS_IS: &[&str] = &[
-    "VectorCraft",
     "OpenType",
     "Essentials",
     "Essentials Classic",
@@ -978,7 +977,7 @@ fn untranslated_report() {
     for lang in Lang::all().filter(|l| l.complete_menus()) {
         let code = lang.code();
         // Languages that keep the product, workspace and perspective preset names in English.
-        let kept = |s: &str| KEEPS_MENU_NAMES.contains(&code) && MENU_KEEP_AS_IS.contains(&s);
+        let kept = |s: &str| s == crate::menus::model::APP_NAME || KEEPS_MENU_NAMES.contains(&code) && MENU_KEEP_AS_IS.contains(&s);
         add(code, "menu strings", strings.iter().filter(|s| !kept(s) && !has(lang, s)).cloned().collect::<BTreeSet<_>>());
         add(code, "tl! strings", literals.iter().filter(|s| !has(lang, s)).cloned().collect::<BTreeSet<_>>());
         add(code, "undo labels", undo.iter().filter(|s| crate::panels::history::step_name(lang, s).is_none()).cloned().collect::<BTreeSet<_>>());
@@ -999,6 +998,7 @@ fn untranslated_report() {
         id != "text.setStyle"
             && !crate::menus::lists_plugin(id, p)
             && strings.contains(label.as_str())
+            && label != crate::menus::model::APP_NAME
             && !MENU_KEEP_AS_IS.contains(&label.as_str())
             && !language_name(label)
     };
@@ -1095,6 +1095,19 @@ fn untranslated_report_checks_every_message_crate_and_schema_phrase() {
 #[test]
 fn kept_menu_names_are_menu_labels_left_in_english() {
     let labels = menu_labels();
+    // Vivid is also a colour-preset adjective with legitimate translations. Check the
+    // actual application menu, whose title macOS takes from the product identity.
+    assert!(labels.iter().any(|(label, ..)| label == "Vivid"));
+    let mut app = crate::VectorcraftApp::new(vectorcraft_engine::Session::new(), crate::Services::default());
+    let ctx = crate::testing::ui_context();
+    for code in KEEPS_MENU_NAMES {
+        set_current(lang(code));
+        crate::menus::model::refresh(&mut app, &ctx);
+        let layout = craft::menu::mac_layout(&app.menus.bar, &crate::menus::native::options());
+        let product = layout.bar.menus.iter().find(|menu| menu.role == craft::menu::MenuRole::App).expect("application menu");
+        assert_eq!(product.title, "Vivid", "{code}");
+    }
+    set_current(Lang::EN);
     for keep in MENU_KEEP_AS_IS {
         assert!(labels.iter().any(|(l, ..)| l == *keep), "`{keep}` isn't a menu label");
         for code in KEEPS_MENU_NAMES {

@@ -16,7 +16,8 @@ use vectorcraft_doc::{Appearance, Document, Node, NodeId, NodeKind, Symbol};
 use vectorcraft_geom::{Affine, PathData, PathEl, Point, SubPath};
 use vectorcraft_render::effects::{BEVEL_NAME, BEVEL_PROFILE, BevelProfile};
 
-use super::arrowheads::{may_reach, read, same_file, shown_error};
+use super::arrowheads::{may_reach, read, shown_error};
+use super::fileio::{edit_library_file, same_file};
 use super::{CommandSpec, Result, Session, always, bad, cmd};
 
 /// The bevels file's name, in the folder of the preferences.
@@ -363,16 +364,6 @@ fn edit(s: &mut Session, _: &Value) -> Result<Value> {
     if created {
         s.reload_bevels();
     }
-    // Already open: that document comes to the front.
-    let open = s.documents().iter().position(|st| st.path.as_deref().is_some_and(|p| same_file(p, &path)));
-    match open {
-        Some(i) => {
-            s.set_active(i);
-        }
-        None => {
-            // Opened in the request's own scope, so the document keeps the roots it was opened under.
-            s.execute("document.open", &json!({ "path": path }))?;
-        }
-    }
+    edit_library_file(s, &path)?;
     Ok(json!({"path": path, "created": created}))
 }

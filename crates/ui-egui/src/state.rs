@@ -736,6 +736,9 @@ pub struct UiState {
     /// Workspace before Preferences › Devices › Enable Touch Workspace switched to Touch (#394).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub touch_workspace_restore: Option<String>,
+    /// Local folder shortcuts on the Home screen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub project_folders: Vec<std::path::PathBuf>,
     /// File → Open Recent Files, most recent first.
     #[serde(default)]
     pub recent_files: Vec<String>,
@@ -1297,6 +1300,7 @@ impl UiState {
         let _ = crate::layout_migration::migrate_ui(&mut self);
         crate::panel_docking::reconcile(&mut self.dock_workspace);
         self.workspaces.sanitize();
+        crate::workspaces::migrate_inspectors(&mut self);
         // A file from before the shortcut sets: its overrides, set name and holds become the sets.
         let legacy = std::mem::take(&mut self.legacy_shortcuts);
         if !legacy.is_empty() {
@@ -1342,7 +1346,7 @@ impl Default for UiState {
     fn default() -> Self {
         Self {
             legacy_language: None,
-            brightness: Brightness::MediumDark,
+            brightness: Brightness::default(),
             dock_workspace: std::sync::Arc::new(crate::panel_docking::default_workspace(&[])),
             tools_last_used: Default::default(),
             strips_hidden_with: Default::default(),
@@ -1417,7 +1421,7 @@ impl Default for UiState {
             floating: Vec::new(),
             tab_document: None,
             draw_mode: 0,
-            home_view: RecentView::default(),
+            home_view: RecentView::Grid,
             home_sort: RecentSort::default(),
             actions: crate::panels::actions::default_list(),
             action_set: None,
@@ -1434,6 +1438,7 @@ impl Default for UiState {
             shortcut_sets: Default::default(),
             legacy_shortcuts: LegacyShortcuts::default(),
             touch_workspace_restore: None,
+            project_folders: vec![],
             recent_files: vec![],
             last_folders: HashMap::new(),
             recent_fonts: vec![],

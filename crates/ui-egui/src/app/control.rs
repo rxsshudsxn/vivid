@@ -59,8 +59,10 @@ impl VectorcraftApp {
             }
             let roots = self.automation_roots.clone();
             self.ui.answering_control = true;
+            self.agent.executing_activity = req.params.get("originActivity").and_then(serde_json::Value::as_u64);
             // Guarded per request: a panic must not stop the requests behind it.
             let answer = file_access::confine(roots.as_ref(), || vectorcraft_engine::guard::catch_panic(|| control::handle(self, ctx, &req)));
+            self.agent.executing_activity = None;
             self.ui.answering_control = false;
             let reply = match answer {
                 Ok(reply) => reply,

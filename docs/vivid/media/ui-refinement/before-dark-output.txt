@@ -1,0 +1,82 @@
+AXApplication Vivid
+AXWindow Studio sheet.vivid — Vivid (Safe Mode)
+AXGroup
+AXGroup Window
+AXGroup
+AXGroup
+AXGroup Title Bar
+AXImage Vivid
+AXCheckBox Home
+AXRadioGroup Workspace
+AXRadioButton Design
+AXRadioButton Output
+AXButton Search commands
+AXButton Safe Mode
+AXButton Connect Agent
+AXGroup Status
+AXGroup Status Bar
+AXGroup
+AXIncrementor Zoom
+AXGroup
+AXPopUpButton Rotation
+AXButton Sheet · 170 × 105 mm
+AXStaticText Selection
+AXButton Show
+AXStaticText
+AXStaticText
+AXGroup Document
+AXGroup Dock
+AXGroup Panels
+AXUnknown
+AXGroup Document Tabs
+AXTabGroup Documents
+AXRadioButton Studio sheet.vivid @ 69 % (RGB/Preview)
+AXButton Close Studio sheet.vivid @ 69 % (RGB/Preview)
+AXUnknown
+AXGroup Document
+AXStaticText Nested sheet  ·  170 × 105 mm  ·  6 / 6 placed
+AXImage Nested sheet
+AXGroup Panels
+AXSplitter Resize panels
+AXButton Show in two columns
+AXButton Move panel column
+AXToolbar Tools
+AXCheckBox Selection Tool
+AXCheckBox Hand Tool
+AXCheckBox Zoom Tool
+AXButton Fit to view
+AXButton Sheet
+AXButton Tools
+AXGroup Panels
+AXSplitter Resize panels
+AXButton Collapse column to icons
+AXButton Move panel column
+AXGroup Output inspector
+AXButton Move tab group
+AXButton Panel Menu
+AXTabGroup Panels
+AXRadioButton Output inspector
+AXRadioButton Sheet
+AXRadioButton Separations
+AXGroup Cut
+Heading Cut
+AXCheckBox Cut
+AXStaticText Cut contour
+AXStaticText Panel mask · 114 × 72 pt
+AXButton Export cut plate…
+AXButton Unlink contour
+AXGroup Bleed
+Heading Bleed
+AXButton Bleed
+AXGroup Nest
+Heading Nest
+AXButton Nest
+AXGroup Preflight
+Heading Preflight
+AXButton Preflight
+AXGroup
+AXButton
+AXButton
+AXGroup
+AXGroup
+AXButton

@@ -483,3 +483,33 @@ fn batch_steps_refer_to_earlier_results() {
     assert_eq!(p["results"][2]["result"]["id"], p["results"][0]["result"]["id"], "the text, not the selected rectangle");
     assert!(p["results"][3]["error"].as_str().unwrap().contains("$9.id"), "{p}");
 }
+
+#[test]
+fn stopping_an_atomic_batch_preserves_the_completed_prefix_as_one_undo_step() {
+    struct StopAfterTwo(Headless);
+    impl Backend for StopAfterTwo {
+        fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+            self.0.call(method, params)
+        }
+        fn has_ui(&self) -> bool {
+            false
+        }
+        fn describe(&self) -> String {
+            self.0.describe()
+        }
+        fn batch_checkpoint(&mut self, done: usize, _: usize) -> Result<bool, String> {
+            Ok(done < 2)
+        }
+    }
+    let mut s = Server::new(Box::new(StopAfterTwo(Headless::with_document())));
+    let inspect = |s: &mut Server| payload(&call(s, "doc_inspect", json!({})));
+    let original = inspect(&mut s);
+    let step = json!({"id":"shape.rectangle","params":{"x":0,"y":0,"width":4,"height":5}});
+    let r = call(&mut s, "command_batch", json!({"steps":[step,step,step,step],"atomic":true}));
+    assert_eq!(r["isError"], true);
+    assert_eq!(payload(&r)["completed"], 2);
+    assert!(payload(&r)["interruption"].is_string());
+    assert_eq!(inspect(&mut s)["objects"].as_u64().unwrap(), original["objects"].as_u64().unwrap() + 2);
+    call(&mut s, "command_run", json!({"id":"edit.undo","params":{}}));
+    assert_eq!(inspect(&mut s)["layers"], original["layers"]);
+}

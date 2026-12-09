@@ -1401,7 +1401,7 @@ fn expand_expands_a_placed_document_in_a_symbol_instances_art() {
 #[test]
 fn saving_a_document_refreshes_the_open_documents_that_place_it() {
     let dir = Folder::new("placed-refresh");
-    let src = dir.file("logo.vectorcraft");
+    let src = dir.file("logo.vivid");
     source(&src, 100.0, 50.0, RED, 0);
     let mut s = session();
     let id = place(&mut s, &src);
@@ -1440,7 +1440,10 @@ fn saving_a_document_refreshes_its_placed_copies_inside_symbols_and_patterns() {
     s.execute("document.open", &json!({"path": src})).unwrap();
     s.execute("select.all", &json!({})).unwrap();
     s.execute("paint.setFill", &json!({"color": "#1414e6"})).unwrap();
+    let original = std::fs::read(&src).unwrap();
     s.execute("document.save", &json!({})).unwrap();
+    assert_eq!(std::fs::read(&src).unwrap(), original, "implicit Save preserves the legacy source");
+    s.execute("document.save", &json!({"path": src})).unwrap();
     let hash = Some(vectorcraft_doc::links::hash_bytes(&std::fs::read(&src).unwrap()));
     let doc = &s.documents()[parent];
     assert_eq!(doc.history.undo.last().unwrap().label, "Update Links");
@@ -1455,7 +1458,7 @@ fn saving_a_document_refreshes_its_placed_copies_inside_symbols_and_patterns() {
 #[test]
 fn saving_a_document_refreshes_its_placed_copy_in_a_stored_brush() {
     let dir = Folder::new("placed-refresh-brush");
-    let src = dir.file("logo.vectorcraft");
+    let src = dir.file("logo.vivid");
     source(&src, 100.0, 50.0, RED, 0);
     let mut s = session();
     let id = place(&mut s, &src);

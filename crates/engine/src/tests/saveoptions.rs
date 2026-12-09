@@ -58,7 +58,7 @@ fn three_artboards_give_four_files() {
     // No path: the bytes of every file.
     let r = s.execute("file.saveCopy", &json!({"separateArtboards": true})).unwrap();
     let names: Vec<&str> = r["files"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["Poster copy.vectorcraft", "Poster copy-A.vectorcraft", "Poster copy-B.vectorcraft", "Poster copy-C.vectorcraft"]);
+    assert_eq!(names, ["Poster copy.vi", "Poster copy-A.vi", "Poster copy-B.vi", "Poster copy-C.vi"]);
     assert!(vectorcraft_format::sniff(&bytes_of(&r["files"][3]["dataBase64"])));
 }
 
@@ -179,7 +179,7 @@ fn native_saves_carry_all_artboards_as_pdf_by_default() {
         assert_eq!(vectorcraft_format::load(&file).unwrap().artboards.len(), 3);
     }
     let dir = Folder::new("pdf-opt-out");
-    let path = dir.file("compact.vectorcraft");
+    let path = dir.file("compact.vivid");
     s.execute("file.saveAs", &json!({"path": path, "pdfCompatible": false})).unwrap();
     s.execute("shape.rectangle", &json!({"x": 60, "y": 10, "width": 10, "height": 10})).unwrap();
     s.execute("document.save", &json!({})).unwrap();
@@ -219,7 +219,7 @@ fn native_saves_without_artboards_keep_the_editable_document() {
 fn native_template_saves_keep_the_document_pdf_preference() {
     let mut s = three_boards();
     let dir = Folder::new("template-pdf-preference");
-    s.execute("file.saveAs", &json!({"path": dir.file("compact.vectorcraft"), "pdfCompatible": false, "version": 3})).unwrap();
+    s.execute("file.saveAs", &json!({"path": dir.file("compact.vivid"), "pdfCompatible": false, "version": 3})).unwrap();
     let options = s.execute("file.formatOptions", &json!({"format": "template"})).unwrap();
     assert_eq!(options["options"]["pdfCompatible"]["value"], false, "the save dialog must offer the same retained choice");
     let r = s.execute("file.saveAsTemplate", &json!({"format": "template"})).unwrap();
@@ -257,7 +257,7 @@ fn a_default_native_save_keeps_its_pdf_after_another_document_opts_out() {
 fn a_null_nested_pdf_option_keeps_the_saved_opt_out() {
     let dir = Folder::new("null-nested-pdf-option");
     let mut s = three_boards();
-    let path = dir.file("compact.vectorcraft");
+    let path = dir.file("compact.vivid");
     s.execute("file.saveAs", &json!({"path": path, "pdfCompatible": false})).unwrap();
     s.execute("document.save", &json!({"options": {"pdfCompatible": null}})).unwrap();
     assert!(vectorcraft_format::pdf_content(&std::fs::read(&path).unwrap()).is_none(), "null leaves the saved choice");
@@ -269,7 +269,7 @@ fn reopening_native_files_keeps_each_files_pdf_compatibility() {
     let dir = Folder::new("pdf-reopened-options");
     let mut s = three_boards();
     let pdf = dir.file("portable.vectorcraft");
-    let compact = dir.file("compact.vectorcraft");
+    let compact = dir.file("compact.vivid");
     s.execute("file.saveAs", &json!({"path": pdf, "pdfCompatible": true})).unwrap();
     s.execute("file.saveAs", &json!({"path": compact, "pdfCompatible": false})).unwrap();
     s.execute("file.new", &json!({"width": 20, "height": 20})).unwrap();
@@ -342,7 +342,7 @@ fn ai_without_pdf_content_and_compression() {
     assert!(says(&warnings, "without PDF content") && says(&warnings, "apps that read its editing data open it"), "{warnings}");
     // Without the editing copy, other apps show empty pages.
     let (_, plain) = ai(&mut s, json!({"pdfCompatible": false, "editingData": false}));
-    assert!(says(&plain, "VectorCraft opens it as before") && !says(&plain, "editing data"), "{plain}");
+    assert!(says(&plain, "Vivid opens it as before") && !says(&plain, "editing data"), "{plain}");
     // The pages are empty (an import of a page finds no art), the document comes back whole.
     let page = |s: &mut Session, b: &[u8]| {
         s.execute("document.open", &json!({"name": "x.ai", "dataBase64": vectorcraft_format::base64_encode(b), "pages": "1"})).unwrap();

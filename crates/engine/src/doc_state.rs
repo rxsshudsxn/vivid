@@ -95,6 +95,8 @@ pub struct DocState {
     /// Opened from an older native file (former name or format version): the title says
     /// "[Converted]" and Save asks for a new name instead of overwriting it.
     pub converted: bool,
+    /// A non-Vivid source stays available for links but requires a destination for its first Save.
+    pub needs_native_save_as: bool,
     /// The view saved into native files (`Document::last_view`); the UI keeps it current before a
     /// save and restores it when the document opens.
     pub view: Option<vectorcraft_doc::SavedView>,
@@ -390,6 +392,7 @@ impl DocState {
             save_options: Default::default(),
             save_artboards: vec![],
             converted: false,
+            needs_native_save_as: false,
             view,
             active_artboard: None,
             recovered: false,

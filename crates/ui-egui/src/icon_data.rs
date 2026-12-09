@@ -5,6 +5,7 @@
 pub const DC_ARROW_FILL: &[u8] = include_bytes!("../../../assets/icons/dc-arrow-fill.svg");
 
 pub static ICONS: &[(&str, &[u8])] = &[
+    ("vivid-plug", include_bytes!("../../../assets/icons/vivid-plug.svg")),
     ("align-center-horizontal", include_bytes!("../../../assets/icons/align-center-horizontal.svg")),
     ("align-center-vertical", include_bytes!("../../../assets/icons/align-center-vertical.svg")),
     ("align-end-horizontal", include_bytes!("../../../assets/icons/align-end-horizontal.svg")),

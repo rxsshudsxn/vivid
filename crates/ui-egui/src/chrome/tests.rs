@@ -267,7 +267,8 @@ fn hints_name_keys_as_the_menus_do() {
 #[test]
 fn the_app_bar_gives_up_its_right_hand_controls_in_order() {
     crate::i18n::set_current(crate::i18n::Lang::EN);
-    let app = crate::VectorcraftApp::new(Session::new(), Default::default());
+    let mut app = crate::VectorcraftApp::new(Session::new(), Default::default());
+    app.run("file.new", json!({})).unwrap();
     // The bar is the shell's title bar, which only the whole window's frame draws.
     let mut bar = Shown::new(app, egui::vec2(1600.0, 600.0), |app, ui| app.ui(ui));
     // PLAN: shell-w9 builds Explore tutorials as `IconButton::command(.., "window.learn")`, whose command label is "Learn"; the button keeps production's name "Explore tutorials".
@@ -1526,7 +1527,7 @@ fn the_zoom_hint_follows_animated_zoom() {
 fn window_title_with_no_document_is_the_app_name() {
     let app = crate::VectorcraftApp::new(Session::new(), Default::default());
     let title = super::window_title(&app);
-    assert!(title.contains("VectorCraft"), "{title}");
+    assert!(title.contains("Vivid"), "{title}");
 }
 
 /// The window's title names the active file and the app, and unsaved changes mark it.
@@ -1535,13 +1536,10 @@ fn window_title_follows_the_active_file() {
     let mut app = crate::VectorcraftApp::new(Session::new(), Default::default());
     app.run("file.new", json!({"width": 100, "height": 100, "name": "foo.svg"})).unwrap();
     let saved = super::window_title(&app);
-    assert!(saved.contains("foo.svg") && saved.contains("VectorCraft"), "{saved}");
+    assert!(saved.contains("foo.svg") && saved.contains("Vivid"), "{saved}");
     app.run("shape.rectangle", json!({"x": 0, "y": 0, "width": 10, "height": 10})).unwrap();
     let modified = super::window_title(&app);
-    assert!(
-        modified != saved && modified.contains("foo.svg") && modified.contains("VectorCraft"),
-        "an edit marks the title: {saved} then {modified}"
-    );
+    assert!(modified != saved && modified.contains("foo.svg") && modified.contains("Vivid"), "an edit marks the title: {saved} then {modified}");
 }
 
 /// The document tabs over `app`, with the same per-frame view synchronization as the app.

@@ -282,6 +282,8 @@ pub type TabsGuideAxisCache = ((u64, NodeId, usize, u64), Option<(Point, Point, 
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CacheKey {
+    /// The frame shows an offset clipping mask in Output.
+    pub bleed_preview: bool,
     pub doc: usize,
     pub revision: u64,
     /// An interaction is in progress ([`vectorcraft_render::RenderOptions::interacting`]).

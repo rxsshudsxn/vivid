@@ -9,9 +9,9 @@ use vectorcraft_engine::Prefs;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Brightness {
     Dark,
-    #[default]
     MediumDark,
     MediumLight,
+    #[default]
     Light,
 }
 
@@ -42,12 +42,12 @@ impl Brightness {
 /// default, is the app icon's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Accent {
-    #[default]
     Coral,
     Blue,
     Violet,
     Green,
     Amber,
+    #[default]
     Pink,
 }
 
@@ -133,10 +133,10 @@ pub fn root_theme(prefs: &Prefs) -> (ThemeId, ModeChoice, Option<Rgba>) {
         }
         Scheme::Modern => {
             let id = match brightness {
-                Brightness::Dark | Brightness::Light => "craft.vectorcraft-modern",
+                Brightness::Dark | Brightness::Light => "vivid.studio",
                 Brightness::MediumDark | Brightness::MediumLight => "craft.vectorcraft-modern-medium",
             };
-            let seed = (accent != Accent::Coral).then(|| {
+            let seed = (accent != (if id == "vivid.studio" { Accent::Pink } else { Accent::Coral })).then(|| {
                 let h = accent.seed_hex(dark);
                 Rgba::rgb((h >> 16) as u8, (h >> 8) as u8, h as u8)
             });
@@ -145,15 +145,30 @@ pub fn root_theme(prefs: &Prefs) -> (ThemeId, ModeChoice, Option<Rgba>) {
     }
 }
 
-/// The app's sizes over the framework's size sets (`sizes.json`): push buttons have the app's 4-point corners
-/// where the sets give pills.
-const SIZES: &[u8] = br#"{"all": {"radius.button": 4}}"#;
+/// Fork palette for the root theme. Parse once; a damaged embedded theme falls back to the suite theme.
+pub fn vivid_theme() -> Option<Arc<craft::theme::ThemeDef>> {
+    static THEME: LazyLock<Option<Arc<craft::theme::ThemeDef>>> =
+        LazyLock::new(|| craft::theme::format::parse(include_bytes!("../../../assets/vivid/theme.json")).ok().map(|file| Arc::new(file.theme)));
+    THEME.clone()
+}
+
+/// Desktop control proportions on top of the active Craft density.
+const SIZES: &[u8] = include_bytes!("../../../assets/vivid/sizes.json");
+mod egui_style;
+pub(crate) use egui_style::install;
 
 /// The app's sizes ([`SIZES`]) as one shared value: the token cache tells a change of sizes by its pointer, so a
 /// new value each frame would resolve the tokens again each frame.
 pub fn app_sizes() -> Arc<AppSizes> {
     static SHARED: LazyLock<Arc<AppSizes>> = LazyLock::new(|| Arc::new(AppSizes::parse_or_default(SIZES)));
     Arc::clone(&SHARED)
+}
+
+/// Custom and inherited workspaces use the established dimensions of their docked toolbars.
+pub(super) fn legacy_sizes() -> Arc<AppSizes> {
+    static SIZES: LazyLock<Arc<AppSizes>> =
+        LazyLock::new(|| Arc::new(AppSizes::parse_or_default(include_bytes!("../../../assets/vivid/legacy-sizes.json"))));
+    Arc::clone(&SIZES)
 }
 
 pub fn semibold(size: f32) -> FontId {
@@ -174,6 +189,15 @@ mod tests {
             assert_eq!(Brightness::parse(b.id()), Some(b));
             assert_eq!(Brightness::parse(b.label()), Some(b));
         }
+    }
+
+    #[test]
+    fn studio_palette_resolves_for_the_default_profile() {
+        let (id, mode, _) = root_theme(&Prefs::default());
+        assert_eq!(crate::UiState::default().brightness, Brightness::Light);
+        let theme = vivid_theme().expect("valid Vivid theme");
+        assert_eq!(theme.id, id);
+        assert_eq!(mode, ModeChoice::Light);
     }
 
     /// A size `app_sizes` cannot read is only logged and dropped, which brings the pill buttons back unnoticed.

@@ -84,3 +84,15 @@ For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets`
 - Run: `cargo run --release -p vectorcraft -- --control 7979 [file]` (JSON lines on `127.0.0.1:7979`). `vectorcraft-cli perf` and `bench FILE` check performance budgets.
 - Contributor credits: `docs/contributors.md`.
 - `plan/` is an optional gitignored notebook.
+
+### Vivid fork
+
+These requirements extend the upstream rules above. Read the [Vivid specification](docs/vivid/VIVID_SPEC.md) and [architecture](docs/vivid/ARCHITECTURE.md) before changing product behaviour.
+
+- Keep Vivid local-first on macOS. Drawing, saving, production and local agent access must work without an account or subscription. Keep the light, canvas-first Design and Output workspaces usable by keyboard and preserve access to existing editing capabilities.
+- Retain the Rust engine, geometry, renderer, command registry, crate boundaries and initial egui frontend. Exclude Electron, Tauri and separate JavaScript frontends. Isolate fork-specific policy where it belongs in the existing layers and preserve upstream licences, notices, attribution and asset provenance.
+- Design and Output must operate on one authoritative native document. Persist source-to-instance links. Version schema changes, provide explicit migrations and preserve unsupported artwork or report the limitation before any lossy operation. Prefer non-destructive edits.
+- Implement Cut, Bleed and Nest natively. The existing OUTPUT implementation is out of bounds as a source, dependency or runtime. Use public documentation and clean-room behaviour specifications for product references and follow the upstream separation of observation from implementation.
+- Route document operations from the UI, CLI and MCP through the same registered engine commands. Make geometry and document results reproducible. Run expensive production and agent work off the UI thread and preserve cancellation, undo, redo and recovery.
+- For each explicitly approved milestone, use a dedicated branch and the [milestone procedure](docs/vivid/milestones/README.md). Inspect the implementation, define acceptance criteria, implement the smallest coherent change, add appropriate regression coverage, build and launch the actual macOS app, verify visible changes with screenshots and accessibility trees, and run applicable quality gates. Record inherited failures separately from new ones, update the milestone record and commit the work.
+- Report completion only against reproducible evidence. Stop at each milestone boundary for explicit operator approval. Entries in the [roadmap](docs/vivid/ROADMAP.md) do not grant approval.

@@ -389,7 +389,6 @@ pub(crate) fn pump(app: &mut VectorcraftApp, ctx: &egui::Context) {
 fn is_vectorcraft_file(app: &VectorcraftApp, file: &Value) -> bool {
     use vectorcraft_engine::cmd::place::{DCS_HEAD_BYTES, head_is_dcs};
     let Some(path) = file.get("path").and_then(Value::as_str) else { return false };
-    let native = ["vectorcraft", vectorcraft_format::LEGACY_EXTENSION, "vctemplate"];
     // The file's start, and the file's length when that is all of it.
     let bytes = || match (&app.services.read_head, &app.services.read) {
         (Some(read_head), _) => read_head(path, DCS_HEAD_BYTES + 1).ok().map(|mut b| {
@@ -409,7 +408,7 @@ fn is_vectorcraft_file(app: &VectorcraftApp, file: &Value) -> bool {
         vectorcraft_pdf::is_postscript(head) && head_is_dcs(head, *size).unwrap_or(false)
     };
     match fileio::extension(path).as_str() {
-        e if native.contains(&e) => true,
+        e if e == "vctemplate" || vectorcraft_format::is_native_ext(e) => true,
         "pdf" | "ai" | "ait" => bytes().is_none_or(|b| !dcs(&b)),
         "eps" | "epsf" | "ps" => bytes().is_some_and(|b| vectorcraft_pdf::is_postscript(&b.0) && !dcs(&b)),
         _ => false,

@@ -9,9 +9,10 @@
 /// prompt shows both, and an AppImage's menu entry gets the icon.
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
-    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.vectorcraft.png")),
-    accent: Some([0xe8, 0x57, 0x3f]),
-    ..craft::update::suite::VECTORCRAFT
+    icon_png: Some(include_bytes!("../../../assets/vivid/icon-128.png")),
+    accent: Some([0xff, 0x2d, 0x8a]),
+    bundle_id_override: Some("app.vivid.desktop"),
+    ..craft::update::app::App::new("vivid", "Vivid", "Agent-native vector design.", "rxsshudsxn/vivid")
 };
 
 /// Translate a UI string literal into the language the UI is drawn in (see [`i18n`]).
@@ -23,6 +24,7 @@ macro_rules! tl {
 }
 
 pub mod addons;
+pub mod agent;
 pub mod background;
 mod brand;
 pub mod canvas;
@@ -56,6 +58,10 @@ pub mod layout_migration;
 pub mod menus;
 pub mod opening;
 mod original_editor;
+mod output;
+mod production_bleed;
+mod production_cut;
+mod production_nest;
 #[doc(hidden)]
 pub use original_editor::Choice as OriginalEditorChoice;
 mod page_glyphs;
@@ -130,6 +136,8 @@ pub use services::{DownloadFn, ExistsFn, Inbox, ReadFn, SaveStreamFn, SaveWriteF
 pub use ui_fonts::ui_fonts;
 
 pub struct VectorcraftApp {
+    cutter_review: Option<output::cutter::Review>,
+    pub agent: agent::AgentPanel,
     pub session: Session,
     pub ui: UiState,
     pub views: Vec<View>,
@@ -361,7 +369,8 @@ impl VectorcraftApp {
     pub(crate) fn any_dialog_open(&self) -> bool {
         // A modeless layer with a focus scope (the canvas's task bar) takes keys too, and blocks nothing.
         let popup = |ctx: &egui::Context| overlay::top(ctx).and_then(|id| overlay::entry(ctx, id)).is_some_and(|e| e.rank == overlay::Rank::Popup);
-        self.ui_ctx.as_ref().is_some_and(|ctx| overlay::any_open(ctx, OpenFilter::Modal) || popup(ctx))
+        self.agent.setup_open()
+            || self.ui_ctx.as_ref().is_some_and(|ctx| overlay::any_open(ctx, OpenFilter::Modal) || popup(ctx))
             || self.dialogs().is_some_and(|d| d.with(|h| h.shows_modal()))
     }
 

@@ -808,6 +808,13 @@ fn write_cmyk_tiff(width: u32, height: u32, samples: SampleSlice<'_>, ppi: Optio
 }
 
 impl ImageBlob {
+    /// Replace this 8-bit image’s process samples while retaining the profile and print resolution.
+    pub fn recolored_cmyk(&self, inks: &Inks) -> Option<Self> {
+        let ppi = crate::ppi::resolution(&self.bytes);
+        let icc = self.cmyk_icc_profile();
+        write_cmyk_tiff(inks.width, inks.height, SampleSlice::Eight(&inks.data), ppi, icc.as_deref()).map(|bytes| Self::new("image/tiff", bytes))
+    }
+
     /// A CMYK TIFF of ink amounts `inks` (Deflate-compressed); `None` when it can't be written.
     pub fn cmyk_tiff(inks: &Inks) -> Option<Self> {
         Self::cmyk_tiff_at(inks, None)

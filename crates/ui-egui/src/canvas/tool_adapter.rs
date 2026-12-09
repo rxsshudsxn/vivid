@@ -636,6 +636,11 @@ fn show_overlays(app: &mut VectorcraftApp, ui: &mut Ui, pass: &ToolPass, view_in
     }
     // Gap Options' Preview shows the gaps it finds.
     let mut extra = crate::dialogs::live_paint_gaps::overlays(app);
+    if app.ui.workspaces.set.current == crate::workspaces::OUTPUT
+        && let Some(contour) = crate::production_cut::overlay(app, ui.ctx())
+    {
+        extra.push(contour);
+    }
     if app.ui.view.edges && !revolve {
         if app.ui.view.text_threads {
             extra.extend(super::marks::thread_overlays(app, space.view.zoom));
@@ -666,6 +671,9 @@ pub fn dispatch(app: &mut VectorcraftApp, ev: &PointerEvent, view: ViewInfo) {
     // A press lent to a selection tool (Cmd/Ctrl held) does not use the tool of a held key.
     if ev.kind == PointerKind::Down && app.session.lent_tool_id(&ev.mods).is_none() {
         crate::shortcuts::note_tool_use(app);
+    }
+    if ev.kind == PointerKind::Down {
+        crate::agent::activity::yield_group(app);
     }
     let r = app.session.pointer(ev, view);
     sync_artboard(app);

@@ -7,13 +7,14 @@ publish = false
 description = "VectorCraft command line: MCP server (stdio) and headless batch runs"
 
 [[bin]]
-name = "vectorcraft-cli"
+name = "vivid-cli"
 path = "src/main.rs"
 
 [lints]
 workspace = true
 
 [dependencies]
+vectorcraft-cutter.workspace = true
 vectorcraft-color = { workspace = true }
 vectorcraft-doc = { workspace = true }
 vectorcraft-engine = { workspace = true, features = ["bundled-fonts", "heif"] }

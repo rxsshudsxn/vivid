@@ -1183,3 +1183,26 @@ fn a_tab_transfer_whose_target_is_no_longer_current_drops_nothing_in_a_floating_
     assert_eq!(app.session.documents()[1].history.undo.len(), target_undo);
     assert_eq!(app.session.active_index(), Some(0), "the window does not become current");
 }
+
+#[test]
+fn output_starts_below_the_full_document_tabs_after_a_size_change() {
+    let mut app = app_with(2);
+    let ctx = crate::testing::ui_context();
+    app.ui.workspaces.set.current = crate::workspaces::OUTPUT.into();
+    let mut tops = Vec::new();
+    for large in [false, true, false] {
+        app.session.prefs.large_tabs = large;
+        frame(&mut app, &ctx, vec![]);
+        let shapes = frame(&mut app, &ctx, vec![]);
+        let top = app.canvas.windows.area.unwrap().top();
+        let tabs = strip(&ctx);
+        assert!(tabs.bottom() <= top, "document tabs {tabs:?} overlap Output at {top}");
+        for doc in app.session.documents() {
+            let name = doc.title();
+            assert!(shapes.iter().any(|shape| matches!(shape, Shape::Text(t)
+                if t.galley.text().starts_with(&name) && t.pos.y + t.galley.size().y <= top)));
+        }
+        tops.push(top);
+    }
+    assert!(tops[1] > tops[0] && tops[1] > tops[2]);
+}

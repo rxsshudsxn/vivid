@@ -1,4 +1,4 @@
-//! End-to-end MCP over stdio against the built `vectorcraft-cli mcp --headless` binary.
+//! End-to-end MCP over stdio against the built `vivid-cli mcp --headless` binary.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -16,12 +16,12 @@ struct Mcp {
 impl Mcp {
     fn spawn() -> Self {
         let mut child = Command::new(crate::bin())
-            .args(["mcp", "--headless"])
+            .args(["mcp", "--headless", "--automation-read-root", &tmp(""), "--automation-write-root", &tmp("")])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .expect("spawn vectorcraft-cli");
+            .expect("spawn vivid-cli");
         let stdin = child.stdin.take();
         let stdout = BufReader::new(child.stdout.take().unwrap());
         Self { child, stdin, stdout, next: 1 }
@@ -78,7 +78,7 @@ impl Mcp {
         let v =
             self.request("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "e2e", "version": "0"}}));
         let r = &v["result"];
-        assert_eq!(r["serverInfo"]["name"], "vectorcraft");
+        assert_eq!(r["serverInfo"]["name"], "vivid-mcp");
         assert!(r["protocolVersion"].is_string());
         assert!(r["capabilities"]["tools"].is_object());
         self.notify("notifications/initialized");

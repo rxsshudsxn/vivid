@@ -17,7 +17,7 @@ pub fn prefs_dir() -> Option<PathBuf> {
 
 /// Have the font scans read VectorCraft's own Fonts folder, next to the settings, which
 /// `text.addFontFiles` copies font files into. The folder is set whether or not
-/// `VECTORCRAFT_NO_PREFS` is set, as the Swatches and Graphic Styles folders are.
+/// `VIVID_NO_PREFS` is set, as the Swatches and Graphic Styles folders are.
 pub fn install_fonts() {
     if let Some(dir) = prefs_dir().map(|dir| dir.join("Fonts")) {
         vectorcraft_text::set_app_font_dir(dir);
@@ -25,9 +25,9 @@ pub fn install_fonts() {
 }
 
 /// The folder `name` next to the settings, for what the user keeps: none in a run without
-/// preferences (`VECTORCRAFT_NO_PREFS`), which keeps nothing.
+/// preferences (`VIVID_NO_PREFS`), which keeps nothing.
 fn store_dir(name: &str) -> Option<PathBuf> {
-    if std::env::var_os("VECTORCRAFT_NO_PREFS").is_some() {
+    if std::env::var_os("VIVID_NO_PREFS").is_some() {
         return None;
     }
     Some(prefs_dir()?.join(name))

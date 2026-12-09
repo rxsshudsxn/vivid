@@ -12,7 +12,7 @@ use craft::ui::layout_components::Row;
 use craft::ui::menu::{Menu, MenuItem};
 use craft::ui::primitives::IconSpec;
 use craft::ui::runtime::windows::WindowHost;
-use craft::ui::shell::{Frame, Title, TitleBar};
+use craft::ui::shell::{Frame, TitleBar};
 use craft::ui::style::{SurfaceKind, Variant};
 use egui::Ui;
 use serde_json::json;
@@ -101,7 +101,11 @@ impl Trailing {
             Trailing::Arrange => arrange_documents(app, ui),
             // Named as production's field, not after the command's menu row.
             Trailing::Search => {
-                CommandSearch::new(PALETTE, tl!("Search commands")).show(ui);
+                if app.services.native_menu.is_some() && crate::workspaces::vivid_active(&app.ui) && ui.ctx().content_rect().width() < 900.0 {
+                    IconButton::command(IconId::new("search"), PALETTE).label(tl!("Search commands")).show(ui);
+                } else {
+                    CommandSearch::new(PALETTE, tl!("Search commands")).show(ui);
+                }
             }
             // PLAN: assumed `crate::workspaces::switcher(app: &mut VectorcraftApp, ui: &mut Ui)` (chrome-w14's `WorkspaceSwitcher`).
             Trailing::Switcher => crate::workspaces::switcher(app, ui),
@@ -147,14 +151,30 @@ fn arrange_documents(app: &mut VectorcraftApp, ui: &mut Ui) {
 fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
     if !matches!(WindowHost::of(ui.ctx()).frame(), Frame::Native) {
         let image = || (*brand::image()).clone();
-        Picture::new(tl!("VectorCraft"), brand::BRAND_KEY, &image).show(ui);
+        Picture::new(tl!("Vivid"), brand::BRAND_KEY, &image).show(ui);
     }
     let mut home = menus::home_showing(app);
     let before = home;
     // The title bar's Home has no rule after it, as an options bar's `BarHome` does.
-    ToggleButton::new(tl!("Home"), Bind::bound(&mut home)).icon(IconSpec::svg(IconId::new("home"))).icon_only().show(ui);
+    let home_button = ToggleButton::new(tl!("Home"), Bind::bound(&mut home)).icon(IconSpec::svg(IconId::new("home"))).icon_only().show(ui);
     if home != before {
         app.run("app.home", json!({})).ok();
+    }
+    if app.services.native_menu.is_some() && !menus::home_showing(app) {
+        if crate::workspaces::design(&app.ui) {
+            let opened = crate::panel_docking::artwork_outline_open(app);
+            if IconButton::new(IconId::new("layers")).label(tl!("Artwork outline")).selected(opened).show(ui).clicked() {
+                let result = if opened {
+                    app.run("window.panel", json!({"panel":"layers"}))
+                } else {
+                    app.run("window.panel.dock", json!({"panel":"layers","side":"Start"}))
+                };
+                if let Err(e) = result {
+                    app.status(e);
+                }
+            }
+        }
+        crate::workspaces::mode_switch(app, ui, home_button.response.rect.center().y);
     }
     // With the macOS menu bar the menus are at the top of the screen instead.
     if app.services.native_menu.is_none() && MenuBarUi::new(&app.menus.laid).show(ui).opened {
@@ -166,8 +186,15 @@ fn leading(ui: &mut Ui, app: &mut VectorcraftApp) {
 /// The end of the bar: each ranked control in a row of its own, which the fitted title bar gives up whole, lowest rank
 /// first, before the menus narrow.
 fn trailing(ui: &mut Ui, app: &mut VectorcraftApp) {
+    if menus::home_showing(app) {
+        return;
+    }
     let safe = vectorcraft_plugins::safe_mode::active();
+    let focused = app.services.native_menu.is_some() && crate::workspaces::vivid_active(&app.ui);
     for t in Trailing::SHOWN.into_iter().filter(|t| safe || *t != Trailing::Safe) {
+        if focused && !matches!(t, Trailing::Search | Trailing::Safe) {
+            continue;
+        }
         match t.rank() {
             Some(rank) => {
                 Row::new().fit_rank(rank).show(ui, |ui, _| t.show(app, ui));
@@ -175,23 +202,18 @@ fn trailing(ui: &mut Ui, app: &mut VectorcraftApp) {
             None => t.show(app, ui),
         }
     }
+    if app.services.native_menu.is_some() {
+        crate::agent::button(app, ui);
+    }
 }
 
-/// The application bar, the body of the shell's title bar: brand mark, Home and menus, then Discord,
-/// tutorials, Arrange Documents, search and the workspace switcher at the end. The title bar draws
-/// the caption buttons and drags the window; it shows the title only while the menus are in the macOS
-/// menu bar, where the bar has the room the menus leave.
+/// The shell reserves the caption controls and drag band. The macOS menu bar leaves the
+/// middle of the toolbar available for the workspace switch.
 pub fn app_bar(ui: &mut Ui, _cx: &mut BodyCx<'_>, app: &mut VectorcraftApp) {
-    let titled = app.services.native_menu.is_some();
     let app = RefCell::new(app);
-    // Both closures need the app; the bar runs them one after the other.
     let start = |ui: &mut Ui, _: &mut BodyCx<'_>| leading(ui, &mut app.borrow_mut());
     let end = |ui: &mut Ui, _: &mut BodyCx<'_>| trailing(ui, &mut app.borrow_mut());
-    let _ = if titled {
-        TitleBar::new().surface(SurfaceKind::Background).show_titled(ui, Title::new(tl!("VectorCraft")), start, end)
-    } else {
-        TitleBar::new().surface(SurfaceKind::Background).show_fitted(ui, start, end)
-    };
+    TitleBar::new().surface(SurfaceKind::Background).show_fitted(ui, start, end);
 }
 
 /// The OS window title: the active document's name suffixed with the app name (a `*` prefix
@@ -201,8 +223,8 @@ pub fn window_title(app: &VectorcraftApp) -> String {
     let title = app
         .session
         .active()
-        .map(|d| format!("{}{} \u{2014} VectorCraft", if d.is_dirty() { "*" } else { "" }, d.title()))
-        .unwrap_or_else(|| "VectorCraft".into());
+        .map(|d| format!("{}{} \u{2014} Vivid", if d.is_dirty() { "*" } else { "" }, d.title()))
+        .unwrap_or_else(|| "Vivid".into());
     if vectorcraft_plugins::safe_mode::active() { format!("{title} ({})", tl!("Safe Mode")) } else { title }
 }
 

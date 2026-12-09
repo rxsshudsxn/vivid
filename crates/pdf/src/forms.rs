@@ -77,9 +77,9 @@ impl Mark {
 }
 
 /// Draw `draw` as a form of its own, marked `mark`.
-pub(crate) fn form(s: &mut Surface, mark: Mark, draw: impl FnOnce(&mut Surface)) {
+pub(crate) fn form(s: &mut Surface, mark: Mark, stroke_bounds: Option<vectorcraft_geom::Rect>, draw: impl FnOnce(&mut Surface)) {
     let (x, y) = mark.at();
-    marked(s, mark, [(x + 1.0, y), (x + 1.0, y + 1.0)], draw);
+    marked(s, mark, [(x + 1.0, y), (x + 1.0, y + 1.0)], stroke_bounds, draw);
 }
 
 /// Draw `draw` (the art of layer `i` of [`pdf_layers`]) as a form of its own, marked as the
@@ -91,12 +91,12 @@ pub(crate) fn layer_form(s: &mut Surface, i: usize, paper: vectorcraft_geom::Rec
     // would clip layers on translated artboards or give the importer a spurious clipping group.
     let paper = affine(s.group_transform()).transform_rect_bbox(paper);
     let corner = |x: f64, y: f64| (x as f32, y as f32);
-    marked(s, Mark::Layer(i), [corner(paper.x0.floor(), paper.y0.floor()), corner(paper.x1.ceil(), paper.y1.ceil())], draw);
+    marked(s, Mark::Layer(i), [corner(paper.x0.floor(), paper.y0.floor()), corner(paper.x1.ceil(), paper.y1.ceil())], None, draw);
 }
 
 /// Draw `draw` as a form of its own, marked `mark`: an empty clip from the mark's first point
 /// through `rest`.
-fn marked(s: &mut Surface, mark: Mark, rest: [(f32, f32); 2], draw: impl FnOnce(&mut Surface)) {
+fn marked(s: &mut Surface, mark: Mark, rest: [(f32, f32); 2], stroke_bounds: Option<vectorcraft_geom::Rect>, draw: impl FnOnce(&mut Surface)) {
     let transform = s.group_transform();
     let mut sb = s.stream_builder();
     let mut fs = Surface::stream(sb.surface());
@@ -110,6 +110,21 @@ fn marked(s: &mut Surface, mark: Mark, rest: [(f32, f32); 2], draw: impl FnOnce(
     // A form's drawing space is its own: the mark's points are written as they are.
     if let Some(p) = pb.finish() {
         fs.push_clip_path(&p, &krilla::paint::FillRule::NonZero);
+        // The backend bounds a stroke by an approximate outline. At hairline widths that
+        // outline can miss a cubic extremum. Include the analytic stroke bounds while the
+        // removable mark is active, so this form and enclosing forms get a conservative box.
+        if let Some(bounds) = stroke_bounds {
+            let b = affine(transform).transform_rect_bbox(bounds).expand();
+            if let Some(rect) = krilla::geom::Rect::from_ltrb(b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32) {
+                let mut extent = PathBuilder::new();
+                extent.push_rect(rect);
+                if let Some(extent) = extent.finish() {
+                    fs.set_fill(Some(krilla::paint::Fill::default()));
+                    fs.draw_path(&extent);
+                    fs.set_fill(None);
+                }
+            }
+        }
         fs.pop();
     }
     fs.push_transform(&transform);
@@ -204,8 +219,14 @@ impl Object<'_> {
 /// `content` (a marked form's) without its mark: what follows the mark's `Q`.
 fn unmarked(content: &[u8]) -> Option<&[u8]> {
     let mut lx = Lexer::at(content, 0);
+    let mut depth = 0usize;
     while let Some((tok, _, end)) = lx.next() {
-        if let Tok::Word(b"Q") = tok {
+        match tok {
+            Tok::Word(b"q") => depth += 1,
+            Tok::Word(b"Q") => depth = depth.checked_sub(1)?,
+            _ => continue,
+        }
+        if depth == 0 {
             let rest = content.get(end..)?;
             return rest.get(rest.iter().take_while(|c| c.is_ascii_whitespace()).count()..);
         }

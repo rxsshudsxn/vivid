@@ -89,6 +89,28 @@ fn body(app: &mut VectorcraftApp, ui: &mut Ui, first: Option<&Node>, n_sel: usiz
         });
     }
     transform_section(app, ui);
+    if crate::workspaces::design(&app.ui) && n_sel == 1 && matches!(kind, Some(NodeKind::Path { .. } | NodeKind::Text(_))) {
+        if matches!(kind, Some(NodeKind::Text(_))) {
+            type_sections(app, ui);
+        }
+        super::section(tl!("Appearance")).show(ui, |ui, _| appearance_section::fill_stroke_rows(app, ui));
+        if anchors != crate::chrome::AnchorControls::None {
+            section(tl!("Anchor Point")).show(ui, |ui, _| crate::chrome::anchor_buttons(app, ui, anchors));
+        }
+        ui.collapsing(tl!("More properties"), |ui| selection_details(app, ui, kind, n_sel, anchors, true));
+        return;
+    }
+    selection_details(app, ui, kind, n_sel, anchors, false);
+}
+
+fn selection_details(
+    app: &mut VectorcraftApp,
+    ui: &mut Ui,
+    kind: Option<&NodeKind>,
+    n_sel: usize,
+    anchors: crate::chrome::AnchorControls,
+    compact: bool,
+) {
     transform_section::corner_rows(app, ui);
     // The Gradient tool: the gradient's type and, for a freeform one, how clicks add points (#921).
     if app.session.tool_id() == "gradient" {
@@ -108,7 +130,7 @@ fn body(app: &mut VectorcraftApp, ui: &mut Ui, first: Option<&Node>, n_sel: usiz
         object_sections::objects_on_path_section(app, ui, &oop);
     }
     graph::section(app, ui);
-    if matches!(kind, Some(NodeKind::Text(_))) {
+    if !compact && matches!(kind, Some(NodeKind::Text(_))) {
         type_sections(app, ui);
     }
     if crate::dialogs::dimension::selected(app).is_some() {
@@ -137,7 +159,7 @@ fn body(app: &mut VectorcraftApp, ui: &mut Ui, first: Option<&Node>, n_sel: usiz
             });
         });
     }
-    if anchors != crate::chrome::AnchorControls::None {
+    if !compact && anchors != crate::chrome::AnchorControls::None {
         section(tl!("Anchor Point")).show(ui, |ui, _| crate::chrome::anchor_buttons(app, ui, anchors));
     }
     let actions = quick_actions(app);

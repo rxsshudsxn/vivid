@@ -106,13 +106,15 @@ pub struct Workspaces {
     pub edited: BTreeMap<String, WorkspaceRecord>,
     /// The ids in `edited`, the one left longest ago first.
     pub edit_order: Vec<String>,
+    #[serde(default)]
+    output_rail_migrated: bool,
 }
 
 impl Default for Workspaces {
     fn default() -> Self {
-        let mut set = WorkspaceSet::new(builtin_set());
+        let mut set = WorkspaceSet::new(builtin_set(&[]));
         set.current = ESSENTIALS_ID.into();
-        Self { set, records: BTreeMap::new(), edited: BTreeMap::new(), edit_order: Vec::new() }
+        Self { set, records: BTreeMap::new(), edited: BTreeMap::new(), edit_order: Vec::new(), output_rail_migrated: true }
     }
 }
 
@@ -121,7 +123,8 @@ impl Workspaces {
     /// again, only workspaces that exist keep records and remembered changes, no more than
     /// [`MAX_REMEMBERED`] are remembered, and an unknown current workspace becomes Essentials.
     pub fn sanitize(&mut self) {
-        self.set.builtin = builtin_set();
+        let saved: Vec<_> = self.set.saved.iter().map(|w| w.name.clone()).collect();
+        self.set.builtin = builtin_set(&saved);
         if self.set.find(&self.set.current).is_none() {
             self.set.current = ESSENTIALS_ID.into();
         }
@@ -164,6 +167,8 @@ impl Workspaces {
     /// has is dropped, and one per workspace is kept whatever the case.
     pub(crate) fn from_legacy(saved: &Value, order: &[DockTab]) -> (Workspaces, Outcome) {
         let mut out = Workspaces::default();
+        // Import user names before reserving the new workspace labels.
+        out.set.builtin.retain(|w| !is_vivid(&w.id));
         let mut outcome = Outcome { intact: true, converted: false };
         let list = |key: &str| saved.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
         let name_of = |v: &Value| v.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -199,6 +204,7 @@ impl Workspaces {
         }
         let current = saved.get("workspace").and_then(Value::as_str).and_then(|n| resolve(&out.set, n)).map(|w| w.id.clone());
         out.set.current = current.unwrap_or_else(|| ESSENTIALS_ID.into());
+        out.sanitize();
         (out, outcome)
     }
 }
@@ -278,8 +284,126 @@ pub fn builtins() -> Vec<Builtin> {
 }
 
 /// The built-ins as the framework's named workspaces.
-fn builtin_set() -> Vec<NamedWorkspace<String>> {
-    builtins().into_iter().map(|b| NamedWorkspace::new(builtin_id(b.name), b.name, crate::panel_docking::default_workspace(b.fronts))).collect()
+const DESIGN: &str = "vivid:design";
+pub(crate) const OUTPUT: &str = "vivid:output";
+const MODES: [(&str, &str); 2] = [(DESIGN, "Design"), (OUTPUT, "Output")];
+
+fn is_vivid(id: &str) -> bool {
+    matches!(id, DESIGN | OUTPUT)
+}
+
+// User workspaces created before M2 retain both their name and their command target.
+fn mode_name(label: &str, saved: &[String]) -> String {
+    let mut name = label.to_owned();
+    while saved.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+        name.push_str(" (Vivid)");
+    }
+    name
+}
+
+fn builtin_set(saved: &[String]) -> Vec<NamedWorkspace<String>> {
+    let mut set: Vec<_> = MODES
+        .into_iter()
+        .map(|(id, label)| {
+            let layout = if id == DESIGN {
+                crate::panel_docking::inspector_workspace(&[(&["properties"], None)], 240.0, true)
+            } else {
+                crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 348.0, true)
+            };
+            NamedWorkspace::new(id, mode_name(label, saved), layout)
+        })
+        .collect();
+    set.extend(builtins().into_iter().map(|b| NamedWorkspace::new(builtin_id(b.name), b.name, crate::panel_docking::default_workspace(b.fronts))));
+    set
+}
+
+/// Update only saved copies of the two original factory layouts. Keep rearranged panels intact.
+pub(crate) fn migrate_inspectors(ui: &mut UiState) {
+    for (id, previous) in [
+        // A profile which specified Output without a dock inherited the full upstream editor.
+        // Switching away persisted that fallback as Output's last-used layout.
+        (OUTPUT, crate::panel_docking::default_workspace(&[])),
+        (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, true)),
+        (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["preflight", "artboards", "separations"], None)], 310.0, false)),
+        (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["preflight", "separations"], None)], 310.0, false)),
+        (DESIGN, crate::panel_docking::inspector_workspace(&[(&["properties", "layers"], None)], 240.0, true)),
+        (OUTPUT, crate::panel_docking::inspector_workspace(&[(&["artboards"], Some(176.0)), (&["separations", "preflight"], None)], 310.0, false)),
+    ] {
+        if ui.workspaces.set.edited.get(id) == Some(&previous) {
+            ui.workspaces.set.edited.remove(id);
+        }
+        if ui.workspaces.set.current == id
+            && *ui.dock_workspace == previous
+            && let Some(new) = ui.workspaces.set.layout()
+        {
+            ui.dock_workspace = Arc::new(new.clone());
+        }
+    }
+    if !ui.workspaces.output_rail_migrated {
+        if let Some(layout) = ui.workspaces.set.edited.get_mut(OUTPUT) {
+            crate::panel_docking::migrate_output_rail(layout);
+        }
+        if let Some(record) = ui.workspaces.edited.get_mut(OUTPUT) {
+            record.toolbar_compact = false;
+        }
+        if ui.workspaces.set.current == OUTPUT {
+            crate::panel_docking::migrate_output_rail(Arc::make_mut(&mut ui.dock_workspace));
+            ui.toolbar_compact = false;
+        }
+        ui.workspaces.output_rail_migrated = true;
+    }
+}
+
+pub(crate) fn fresh_desktop_ui() -> UiState {
+    let mut ui = UiState::default();
+    ui.workspaces.set.current = DESIGN.into();
+    if let Some(layout) = ui.workspaces.set.layout() {
+        ui.dock_workspace = Arc::new(layout.clone());
+    }
+    apply_record(&mut ui, &mode_record(DESIGN));
+    ui
+}
+
+fn mode_record(id: &str) -> WorkspaceRecord {
+    WorkspaceRecord { rulers: id == OUTPUT, task_bar: false, help_bar: false, ..WorkspaceRecord::default() }
+}
+
+pub(crate) fn design(ui: &UiState) -> bool {
+    ui.workspaces.set.current == DESIGN
+}
+
+pub(crate) fn vivid_active(ui: &UiState) -> bool {
+    is_vivid(&ui.workspaces.set.current)
+}
+
+pub(crate) fn mode_switch(app: &mut VectorcraftApp, ui: &mut egui::Ui, row_center: f32) {
+    use craft::behavior::Mixed;
+    use craft::ui::choice::Segmented;
+    use craft::ui::contract::{Bind, Entry, Show as _};
+    let entries = [Entry::new(DESIGN, tl!("Design")), Entry::new(OUTPUT, tl!("Output"))];
+    let current = MODES.iter().find(|(id, _)| *id == app.ui.workspaces.set.current).map_or(Mixed::Mixed, |(id, _)| Mixed::Same(*id));
+    let mut switch = Segmented::new(tl!("Workspace"), Bind::given(current), &entries);
+    let size = switch.measure_in(ui, craft::behavior::Proposal::Ideal);
+    let gap = ui.available_rect_before_wrap();
+    ui.allocate_space(size);
+    // Centre against the whole window, even when the two ends of the bar have different widths.
+    // Keep the natural control width and move into the free gap on a narrow window.
+    let left = (ui.ctx().content_rect().center().x - size.x / 2.0).clamp(gap.left(), (gap.right() - size.x).max(gap.left()));
+    let rect = egui::Rect::from_min_size(egui::pos2(left, row_center - size.y / 2.0), size);
+    let env = craft::ui::runtime::env::Env::of(ui);
+    let cx = craft::ui::style::StyleCx::of_env(ui.ctx(), &env);
+    let tokens = &env.tokens;
+    ui.painter().rect(
+        rect,
+        tokens.shape.radius.control,
+        cx.color(tokens.color.surface.control).egui(),
+        (tokens.stroke.thin, cx.color(tokens.color.line.border).egui()),
+        egui::StrokeKind::Inside,
+    );
+    let response = switch.show_at(ui, rect);
+    if let Some(id) = response.value() {
+        crate::menus::invoke(app, "window.workspace", json!({"name": id}));
+    }
 }
 
 /// The chrome the set stores beside a layout, from `record`. Never read back: the record is the truth.
@@ -316,7 +440,8 @@ pub fn sync_touch_workspace(app: &mut VectorcraftApp, touch_screen: bool) {
 /// The workspace `key` names, built-ins first.
 fn resolve<'a>(set: &'a WorkspaceSet<String>, key: &str) -> Option<&'a NamedWorkspace<String>> {
     let key = key.trim().to_lowercase();
-    set.builtin.iter().chain(&set.saved).find(|w| w.id.to_lowercase() == key || w.name.to_lowercase() == key)
+    let all = || set.builtin.iter().chain(&set.saved);
+    all().find(|w| w.id.to_lowercase() == key).or_else(|| all().find(|w| w.name.to_lowercase() == key))
 }
 
 /// The workspace `key` names.
@@ -326,8 +451,7 @@ pub fn find<'a>(ui: &'a UiState, key: &str) -> Option<&'a NamedWorkspace<String>
 
 /// Whether `key` names a built-in workspace.
 pub fn is_builtin(ui: &UiState, key: &str) -> bool {
-    let key = key.trim().to_lowercase();
-    ui.workspaces.set.builtin.iter().any(|w| w.id.to_lowercase() == key || w.name.to_lowercase() == key)
+    find(ui, key).is_some_and(|found| ui.workspaces.set.builtin.iter().any(|w| w.id == found.id))
 }
 
 /// Whether `key` names the current workspace.
@@ -397,6 +521,9 @@ fn apply_record(ui: &mut UiState, w: &WorkspaceRecord) {
 
 /// The record `id` was saved with (a built-in's, or the user's).
 fn saved_record(w: &Workspaces, id: &str) -> WorkspaceRecord {
+    if is_vivid(id) {
+        return mode_record(id);
+    }
     w.records.get(id).cloned().or_else(|| builtins().into_iter().find(|b| builtin_id(b.name) == id).map(|b| b.record)).unwrap_or_default()
 }
 
@@ -510,7 +637,8 @@ pub fn rename(ui: &mut UiState, from: &str, to: &str) -> Result<(), String> {
 /// workspace commands.
 pub fn menu_items(saved: &[String]) -> Vec<crate::menus::Node> {
     use crate::menus::{Node, Sep, c, named};
-    let mut v: Vec<Node> = builtins().into_iter().map(|b| named(b.name, "window.workspace", json!({"name": b.name}))).collect();
+    let mut v: Vec<Node> = MODES.into_iter().map(|(id, label)| named(mode_name(label, saved), "window.workspace", json!({"name": id}))).collect();
+    v.extend(builtins().into_iter().map(|b| named(b.name, "window.workspace", json!({"name": b.name}))));
     if !saved.is_empty() {
         v.push(Sep);
         v.extend(saved.iter().map(|n| named(n.as_str(), "window.workspace", json!({"name": n}))));
@@ -679,6 +807,101 @@ mod tests {
 
     fn id_of(ui: &UiState, name: &str) -> String {
         find(ui, name).unwrap().id.clone()
+    }
+
+    #[test]
+    fn output_restores_its_production_inspector_from_missing_or_remembered_editor_dock() {
+        let prefs = json!({"workspaces":{"set":{"current":OUTPUT}}});
+        let mut ui = UiState::read_preferences(&serde_json::to_vec(&prefs).unwrap()).unwrap().ui.sanitized();
+        assert!(front(&ui, "preflight"));
+        assert!(!ui.dock_workspace.layout().contains(&"brushes".into()));
+        let expected = ui.dock_workspace.clone();
+        ui.workspaces.set.current = DESIGN.into();
+        ui.workspaces.remember(OUTPUT, mode_record(OUTPUT));
+        ui.workspaces.set.edited.insert(OUTPUT.into(), crate::panel_docking::default_workspace(&[]));
+        let mut app = app();
+        app.ui = ui.sanitized();
+        app.run("window.workspace", json!({"name":OUTPUT})).unwrap();
+        assert_eq!(app.ui.dock_workspace, expected);
+        assert!(front(&app.ui, "preflight"));
+    }
+
+    #[test]
+    fn old_custom_output_layout_gains_a_rail_and_keeps_its_inspector() {
+        let mut ui = fresh_desktop_ui();
+        let custom = crate::panel_docking::inspector_workspace(&[(&["separations", "preflight"], None)], 332.0, false);
+        ui.workspaces.set.current = OUTPUT.into();
+        ui.dock_workspace = Arc::new(custom.clone());
+        ui.workspaces.set.edited.insert(OUTPUT.into(), custom.clone());
+        let mut saved = serde_json::to_value(&ui.workspaces).unwrap();
+        saved.as_object_mut().unwrap().remove("output_rail_migrated");
+        ui.workspaces = serde_json::from_value(saved).unwrap();
+        migrate_inspectors(&mut ui);
+        assert!(front(&ui, "separations"));
+        assert!(ui.dock_workspace.layout().contains(&crate::toolbar::TOOLS.to_owned()));
+        assert_eq!(*ui.dock_workspace, ui.workspaces.set.edited[OUTPUT]);
+        ui.dock_workspace = Arc::new(custom.clone());
+        migrate_inspectors(&mut ui);
+        assert_eq!(*ui.dock_workspace, custom, "a subsequent user layout is respected");
+    }
+
+    #[test]
+    fn vivid_modes_switch_inspectors_without_editing_the_document() {
+        let mut app = app();
+        app.ui = crate::settings::AppSettings::default().ui.sanitized();
+        assert_eq!(current_name(&app.ui), "Design");
+        assert!(front(&app.ui, "properties"));
+        let design = app.ui.dock_workspace.clone();
+        assert!(!design.layout().contains(&"separations".to_string()));
+        app.run("file.new", json!({})).unwrap();
+        app.run("shape.rectangle", json!({"x":5,"y":8,"width":32,"height":16})).unwrap();
+        let state = app.session.active().unwrap();
+        let (uid, doc, selection, steps) = (state.uid, state.doc.clone(), state.selection.clone(), state.history.undo.len());
+        app.run("window.workspace", json!({"name":OUTPUT})).unwrap();
+        assert!(front(&app.ui, "preflight"));
+        assert!(app.ui.dock_workspace.layout().contains(&"artboards".to_string()));
+        assert!(app.ui.dock_workspace.layout().contains(&"separations".to_string()));
+        assert!(app.ui.dock_workspace.layout().contains(&"preflight".to_string()));
+        let restored = app.ui.clone().sanitized();
+        assert_eq!(restored.dock_workspace, app.ui.dock_workspace);
+        app.run("window.workspace", json!({"name":DESIGN})).unwrap();
+        assert_eq!(app.ui.dock_workspace.layout(), design.layout());
+        let state = app.session.active().unwrap();
+        assert!(Arc::ptr_eq(&doc, &state.doc));
+        assert_eq!((state.uid, &state.selection, state.history.undo.len()), (uid, &selection, steps));
+    }
+
+    #[test]
+    fn mode_switch_accepts_pointer_and_keyboard() {
+        use crate::tests::panel_harness::Panel;
+        let mut app = app();
+        app.ui = fresh_desktop_ui();
+        let mut panel = Panel::new(app, |app, ui| mode_switch(app, ui, ui.cursor().top() + 16.0));
+        panel.click("Output");
+        assert_eq!(panel.app().ui.workspaces.set.current, OUTPUT);
+        panel.focus("Output");
+        panel.key(egui::Key::ArrowLeft, egui::Modifiers::NONE);
+        assert!(panel.focused("Design"));
+        panel.key(egui::Key::Enter, egui::Modifiers::NONE);
+        assert_eq!(panel.app().ui.workspaces.set.current, DESIGN);
+    }
+
+    #[test]
+    fn imported_design_and_output_layouts_remain_independently_selectable() {
+        let saved = json!({"workspace":"Design","custom_workspaces":[{"name":"Design"},{"name":"Output"}]});
+        let (spaces, report) = Workspaces::from_legacy(&saved, &DockTab::ALL);
+        assert!(report.intact);
+        let mut app = app();
+        app.ui.workspaces = spaces;
+        assert_eq!(current_name(&app.ui), "Design");
+        for (builtin, name) in MODES {
+            assert!(!is_builtin(&app.ui, name));
+            let custom_id = id_of(&app.ui, name);
+            switch(&mut app, builtin).unwrap();
+            assert_eq!(app.ui.workspaces.set.current, builtin);
+            switch(&mut app, name).unwrap();
+            assert_eq!(app.ui.workspaces.set.current, custom_id);
+        }
     }
 
     /// What a workspace applies and what it leaves alone: a switch does not touch UI brightness.

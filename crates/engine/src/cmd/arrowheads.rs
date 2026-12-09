@@ -18,6 +18,7 @@ use vectorcraft_doc::{Appearance, AppearanceItem, CustomArrowhead, Document, Nod
 use vectorcraft_geom::{Affine, FillRule, PathData, Point, SubPath};
 use vectorcraft_pathops::BoolOp;
 
+use super::fileio::{edit_library_file, same_file};
 use super::{CommandSpec, EngineError, Result, Session, always, bad, cmd};
 
 /// The arrowheads file's name, in the folder of the preferences.
@@ -378,11 +379,6 @@ impl Session {
     }
 }
 
-pub(super) fn same_file(a: &str, b: &str) -> bool {
-    let canon = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| std::path::PathBuf::from(p));
-    std::path::Path::new(a) == std::path::Path::new(b) || canon(a) == canon(b)
-}
-
 /// The document in the arrowheads file at `path` (or another such file of the user's, as the
 /// bevels file); `None` when there is no file.
 pub(super) fn read(path: &str) -> std::result::Result<Option<Document>, String> {
@@ -466,16 +462,6 @@ fn edit(s: &mut Session, _: &Value) -> Result<Value> {
     if created {
         s.reload_arrowheads();
     }
-    // Already open: that document comes to the front.
-    let open = s.documents().iter().position(|st| st.path.as_deref().is_some_and(|p| same_file(p, &path)));
-    match open {
-        Some(i) => {
-            s.set_active(i);
-        }
-        None => {
-            // Opened in the request's own scope, so the document keeps the roots it was opened under.
-            s.execute("document.open", &json!({ "path": path }))?;
-        }
-    }
+    edit_library_file(s, &path)?;
     Ok(json!({"path": path, "created": created}))
 }

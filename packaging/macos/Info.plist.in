@@ -37,13 +37,13 @@
     <string>zh-Hant</string>
   </array>
   <key>CFBundleDisplayName</key>
-  <string>VectorCraft</string>
+  <string>Vivid</string>
   <key>CFBundleName</key>
-  <string>VectorCraft</string>
+  <string>Vivid</string>
   <key>CFBundleExecutable</key>
-  <string>VectorCraft</string>
+  <string>Vivid</string>
   <key>CFBundleIdentifier</key>
-  <string>ai.storyteller.vectorcraft</string>
+  <string>app.vivid.desktop</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundlePackageType</key>
@@ -54,12 +54,12 @@
   <string>@SHORT_VERSION@</string>
   <key>CFBundleVersion</key>
   <string>@SHORT_VERSION@</string>
-  <key>VectorCraftVersion</key>
+  <key>VividVersion</key>
   <string>@VERSION@</string>
-  <key>VectorCraftBuildCommit</key>
+  <key>VividBuildCommit</key>
   <string>@BUILD_SHA@</string>
   <key>CFBundleIconFile</key>
-  <string>VectorCraft</string>
+  <string>Vivid</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.graphics-design</string>
   <!-- Must match MACOSX_DEPLOYMENT_TARGET in package.sh. Big Sur is the first release on
@@ -73,26 +73,32 @@
   <key>NSRequiresAquaSystemAppearance</key>
   <false/>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © the VectorCraft authors. MIT OR Apache-2.0.</string>
+  <string>Copyright © the VectorCraft and Vivid contributors. MIT OR Apache-2.0.</string>
 
   <!-- Every format File › Open reads (OPEN_EXTS in crates/engine/src/cmd/fileio/formats.rs; a test in
-       apps/vectorcraft checks this list), so Finder offers VectorCraft for them (Open With,
-       double-click, Dock drop). VectorCraft owns its own formats; for the others it is an
+       apps/vectorcraft checks this list), so Finder offers Vivid for them (Open With,
+       double-click, Dock drop). Vivid owns its own formats; for the others it is an
        alternate, so it doesn't take over another app's files. The app isn't NSDocument-based (no
        NSDocumentClass): it opens these files itself (apps/vectorcraft/src/open_documents.rs). -->
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
-      <key>CFBundleTypeName</key><string>VectorCraft Document</string>
-      <key>LSItemContentTypes</key><array><string>ai.storyteller.vectorcraft.document</string></array>
+      <key>CFBundleTypeName</key><string>Vivid Document</string>
+      <key>LSItemContentTypes</key><array><string>app.vivid.desktop.document</string></array>
       <key>CFBundleTypeRole</key><string>Editor</string>
       <key>LSHandlerRank</key><string>Owner</string>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>VectorCraft Document</string>
+      <key>CFBundleTypeExtensions</key><array><string>vectorcraft</string><string>drawcraft</string></array>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>VectorCraft Template</string>
       <key>CFBundleTypeExtensions</key><array><string>vctemplate</string></array>
       <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>SVG</string>
@@ -148,27 +154,27 @@
     </dict>
   </array>
 
-  <!-- VectorCraft's own format (.drawcraft is its name from before the rename). -->
+  <!-- Vivid's own format (.drawcraft is its name from before the rename). -->
   <key>UTExportedTypeDeclarations</key>
   <array>
     <dict>
       <key>UTTypeIdentifier</key>
-      <string>ai.storyteller.vectorcraft.document</string>
+      <string>app.vivid.desktop.document</string>
       <key>UTTypeDescription</key>
-      <string>VectorCraft Document</string>
+      <string>Vivid Document</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.data</string>
         <string>public.image</string>
       </array>
       <key>UTTypeIconFile</key>
-      <string>VectorCraft</string>
+      <string>Vivid</string>
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>
-        <array><string>vectorcraft</string><string>drawcraft</string></array>
+        <array><string>vi</string><string>vivid</string></array>
         <key>public.mime-type</key>
-        <array><string>application/x-vectorcraft</string></array>
+        <array><string>application/x-vivid</string></array>
       </dict>
     </dict>
   </array>
